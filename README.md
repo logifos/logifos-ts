@@ -6,12 +6,24 @@ contain a layout engine, bundled fonts, generated WASM, or a rendering fallback.
 Only version negotiation currently succeeds. Rendering returns a typed core
 refusal; no SVG, metrics, or PNG output is available yet.
 
+## Installation and names
+
+```sh
+npm install @plurimath/logifos   # the package
+npm install logifos              # its unscoped alias: the same version and exports
+```
+
+The package is published as `@plurimath/logifos`. The unscoped `logifos` name
+is an alias that re-exports the root of the scoped package at the same version;
+the subpath entries (`/node`, `/browser`) are available through the scoped name
+only.
+
 ## Node
 
 Supply the root of an externally built WASM transport artifact:
 
 ```ts
-import { initialize, LogifosError } from "logifos-ts";
+import { initialize, LogifosError } from "@plurimath/logifos";
 
 const runtime = await initialize({ artifactDirectory: "./wasm-transport" });
 const capabilities = await runtime.negotiate();
@@ -27,14 +39,14 @@ try {
 }
 ```
 
-`logifos-ts/node` explicitly selects the same Node loader. Initialization always
+`@plurimath/logifos/node` explicitly selects the same Node loader. Initialization always
 returns a promise and creates a new instance. Artifact locations are explicit;
 there is no directory search, download, or alternate engine.
 
 ## Browser
 
 ```ts
-import { initialize } from "logifos-ts/browser";
+import { initialize } from "@plurimath/logifos/browser";
 
 const runtime = await initialize({
   artifactUrl: new URL("/wasm-transport/", location.href),
@@ -119,8 +131,10 @@ The browser imports snapshots and supplies the matching bytes directly.
 
 Artifacts stay external: this repository's package ships compiled wrapper
 JavaScript/declarations and its license/README only. No generated WASM or glue
-is committed or packed, and no publication command is added. An artifact update
-requires rebuilding from the intended inputs, checking the supplier receipt,
+is committed or packed. Publication is the `publish.yml` workflow: npm trusted
+publishing with provenance, gated on the installed-package checks, publishing
+the scoped package and then the unscoped alias at the same version. An artifact
+update requires rebuilding from the intended inputs, checking the supplier receipt,
 updating `src/pin.ts`, and rerunning installed-package checks.
 
 ## Local checks

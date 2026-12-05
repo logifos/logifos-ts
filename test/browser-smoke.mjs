@@ -22,7 +22,7 @@ try {
 } catch (error) { document.body.textContent = String(error); }
 finally { await fetch("/result", { method: "POST", body: document.documentElement.outerHTML }); }
 </script>`;
-  const dist = join(consumer, "node_modules/logifos-ts/dist");
+  const dist = join(consumer, "node_modules/@plurimath/logifos/dist");
   let complete;
   const completion = new Promise(resolve => { complete = resolve; });
   const server = createServer(async (request, response) => {

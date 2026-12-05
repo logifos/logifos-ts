@@ -1,9 +1,13 @@
 {
-  "name": "logifos-ts",
+  "name": "@plurimath/logifos",
   "version": "0.1.0",
   "description": "TypeScript/WASM runtime for the logifos math formula renderer",
   "license": "MIT",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/logifos/logifos-ts.git"
+  },
   "main": "./dist/index.js",
   "scripts": {
     "build": "tsc --project tsconfig.build.json",
