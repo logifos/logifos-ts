@@ -27,9 +27,9 @@ writeFileSync(join(consumer, "package.json"), JSON.stringify({ private: true, ty
 npm(["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
   "--package-lock=false", join(scratch, pack.filename)], consumer);
 writeFileSync(join(consumer, "check.mjs"), `
-import * as api from "logifos-ts";
-import * as nodeApi from "logifos-ts/node";
-import * as browserApi from "logifos-ts/browser";
+import * as api from "@plurimath/logifos";
+import * as nodeApi from "@plurimath/logifos/node";
+import * as browserApi from "@plurimath/logifos/browser";
 import assert from "node:assert/strict";
 import { runtimeCases } from ${JSON.stringify(pathToFileURL(join(repo, "test/runtime-cases.mjs")).href)};
 assert.equal(api.initialize, nodeApi.initialize);
@@ -38,8 +38,8 @@ await runtimeCases(api, browserApi, ${JSON.stringify(resolve(artifactDirectory))
 execFileSync(process.execPath, ["--test", join(consumer, "check.mjs")], { cwd: consumer, env, stdio: "inherit" });
 
 writeFileSync(join(consumer, "check.mts"), `
-import { initialize, LogifosError, type Capabilities, type SvgResult, type ContractIdentity } from "logifos-ts";
-import { initialize as browserInitialize } from "logifos-ts/browser";
+import { initialize, LogifosError, type Capabilities, type SvgResult, type ContractIdentity } from "@plurimath/logifos";
+import { initialize as browserInitialize } from "@plurimath/logifos/browser";
 const runtime = await initialize({ artifactDirectory: "./artifact" });
 const capabilities: Capabilities = await runtime.negotiate();
 const contract: ContractIdentity = { origin: "example", revision: "0".repeat(40), schema_path: "formula.json", sha256: "0".repeat(64) };
@@ -56,7 +56,7 @@ runtime.negotiate({ fonts: [{ id: "Example", bytes: "abc" }] });
 runtime.render({}, contract, {}, "pdf");
 `);
 writeFileSync(join(consumer, "browser.mts"), `
-import { initialize } from "logifos-ts";
+import { initialize } from "@plurimath/logifos";
 void initialize({ artifactUrl: "https://example.invalid/wasm/" });
 // @ts-expect-error browser declarations do not accept filesystem locations
 initialize({ artifactDirectory: "./artifact" });
@@ -72,7 +72,7 @@ for (const browser of [false, true]) {
 }
 
 // Traverse the installed browser dependency graph, checking every reachable module.
-const dist = join(consumer, "node_modules/logifos-ts/dist");
+const dist = join(consumer, "node_modules/@plurimath/logifos/dist");
 const visited = new Set();
 function inspectBrowser(name) {
   if (visited.has(name)) return;

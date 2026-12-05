@@ -1,0 +1,134 @@
+name: Release npm (logifos)
+
+# Trusted publishing: keyless OIDC. Requires the owner-side registration on
+# npmjs.com, once per package name (Package → Settings → Trusted Publishing;
+# no environment), each bound to this repository and this workflow:
+#   @plurimath/logifos   the package
+#   logifos              its unscoped alias (npm/logifos-alias)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Package version to publish (must match package.json)
+        required: true
+        default: "0.1.0"
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  id-token: write # the OIDC token that replaces the npm token
+
+concurrency:
+  group: release-npm
+  cancel-in-progress: false
+
+jobs:
+  version:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify release version
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+          const requested = process.env.GITHUB_REF_TYPE === 'tag'
+            ? process.env.GITHUB_REF_NAME.slice(1) : process.env.REQUESTED_VERSION;
+          assert.equal(pkg.name, '@plurimath/logifos');
+          assert.notEqual(pkg.private, true);
+          assert.equal(requested, pkg.version, 'Requested version must match package.json');
+          JS
+
+  # The release gate: the verified WASM artifact and the installed-package
+  # checks CI runs. The tarball it verifies is the one published.
+  package:
+    needs: version
+    uses: ./.github/workflows/package.yml
+
+  publish:
+    needs: package
+    if: needs.package.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+      - name: Set up npm trusted publishing
+        run: npm install --global npm@^11
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/package
+      - name: Publish the verified tarball
+        env:
+          NODE_AUTH_TOKEN: "" # explicit: trusted publishing only, no token
+        run: |
+          TARBALL=$(ls "$RUNNER_TEMP"/package/*.tgz)
+          NAME=$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).name")
+          VERSION=$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).version")
+          # Idempotent: re-dispatching an already-published version is a no-op
+          # (npm would 409 it), not a failure to mask.
+          if npm view "$NAME@$VERSION" version >/dev/null 2>&1; then
+            echo "$NAME@$VERSION is already on npm — nothing to publish"
+          else
+            npm publish "$TARBALL" --provenance --access public
+          fi
+
+  alias:
+    # The unscoped `logifos` alias: a thin re-export of the scoped package.
+    # Its version and dependency pin sync with the main package here; the
+    # first publish needs the alias name's trusted publisher registered on
+    # npmjs.com (same binding: this repository, this workflow).
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+      - name: Set up npm trusted publishing
+        run: npm install --global npm@^11
+      - name: Sync the alias version with the main package
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync, writeFileSync} from 'node:fs';
+          const main = JSON.parse(readFileSync('package.json', 'utf8'));
+          const path = 'npm/logifos-alias/package.json';
+          const alias = JSON.parse(readFileSync(path, 'utf8'));
+          assert.equal(alias.name, 'logifos');
+          alias.version = main.version;
+          alias.dependencies['@plurimath/logifos'] = main.version;
+          writeFileSync(path, JSON.stringify(alias, null, 2) + '\n');
+          console.log(`logifos@${alias.version} -> @plurimath/logifos@${main.version}`);
+          JS
+      - name: Publish the alias
+        working-directory: npm/logifos-alias
+        env:
+          NODE_AUTH_TOKEN: "" # explicit: trusted publishing only, no token
+        run: |
+          NAME=$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).name")
+          VERSION=$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).version")
+          if npm view "$NAME@$VERSION" version >/dev/null 2>&1; then
+            echo "$NAME@$VERSION is already on npm — nothing to publish"
+          else
+            npm publish --provenance --access public
+          fi
