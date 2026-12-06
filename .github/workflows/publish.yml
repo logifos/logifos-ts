@@ -87,3 +87,13 @@ jobs:
           else
             npm publish "$TARBALL" --provenance --access public
           fi
+      # The CLI prints only ENEEDAUTH when the registry refuses the exchange;
+      # its debug log carries the registry's reason (an unregistered publisher,
+      # a missing token request, a name already taken).
+      - name: Keep npm's debug log when the upload fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-publish-debug-log
+          path: ~/.npm/_logs
+          if-no-files-found: ignore
