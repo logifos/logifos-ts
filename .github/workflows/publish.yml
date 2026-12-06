@@ -65,7 +65,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          registry-url: 'https://registry.npmjs.org'
+          # No registry-url and no token, as plurimath-ts publishes: a
+          # configured token, even an empty one in the .npmrc, makes npm skip
+          # the OIDC exchange and fail with ENEEDAUTH. The public registry is
+          # the default.
       - name: Set up npm trusted publishing
         run: npm install --global npm@^11
       - uses: actions/download-artifact@v4
@@ -73,8 +76,6 @@ jobs:
           name: npm-package
           path: ${{ runner.temp }}/package
       - name: Publish the verified tarball
-        env:
-          NODE_AUTH_TOKEN: "" # explicit: trusted publishing only, no token
         run: |
           TARBALL=$(ls "$RUNNER_TEMP"/package/*.tgz)
           NAME=$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).name")
