@@ -1,5 +1,5 @@
 {
-  "name": "@plurimath/logifos",
+  "name": "logifos",
   "version": "0.1.1",
   "description": "TypeScript/WASM runtime for the logifos math formula renderer",
   "license": "MIT",
