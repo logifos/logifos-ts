@@ -1,7 +1,9 @@
 import { LogifosError, RuntimeError } from "./errors.js";
 import { base64, decodeUtf8, sha256 } from "./integrity.js";
 import { errorCodes, errorStages } from "./types.js";
-import type { Capabilities, ContractIdentity, ErrorDetails, Options, Request, Result, SvgResult } from "./types.js";
+import type {
+  Capabilities, ContractIdentity, ErrorDetails, Options, ParsedFormula, Request, Result, SvgResult,
+} from "./types.js";
 
 export interface Transport {
   request_json(bytes: Uint8Array): Uint8Array;
@@ -11,6 +13,15 @@ export interface Transport {
 const encoder = new TextEncoder();
 const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+// The core's three result shapes carry no common tag; each is known by its own fields.
+const capabilities = (value: unknown): value is Capabilities =>
+  object(value) && value.kind === "capabilities";
+const parsed = (value: unknown): value is ParsedFormula =>
+  object(value) && object(value.model) && object(value.formula_contract);
+const svg = (value: unknown): value is SvgResult =>
+  object(value) && typeof value.svg === "string";
+const result = (value: unknown): value is Result =>
+  capabilities(value) || parsed(value) || svg(value);
 
 /** One initialized instance. Ordinary core refusals do not invalidate it. */
 export class Runtime {
@@ -47,9 +58,8 @@ export class Runtime {
           typeof error.path === "string") {
         throw new LogifosError(error as unknown as ErrorDetails);
       }
-    } else if (envelope.ok === true && object(envelope.result) &&
-        ["capabilities", "svg", "syntax", "formula"].includes(String(envelope.result.kind))) {
-      return envelope.result as unknown as Result;
+    } else if (envelope.ok === true && result(envelope.result)) {
+      return envelope.result;
     }
     throw new RuntimeError("INVALID_RESPONSE", "WASM returned an invalid result or refusal");
   }
@@ -67,23 +77,28 @@ export class Runtime {
         face_index: font.face_index ?? 0,
       })));
     }
-    return this.requestBytes(encoder.encode(JSON.stringify({ ...wire, abi_version: 1, schema_version: 1 })));
+    const reply = await this.requestBytes(encoder.encode(JSON.stringify({ ...wire, abi_version: 1, schema_version: 1 })));
+    const accepted =
+      (operation.op === "negotiate" && capabilities(reply)) ||
+      (operation.op === "parse" && parsed(reply)) ||
+      (operation.op === "render" && svg(reply));
+    if (!accepted) {
+      throw new RuntimeError("INVALID_RESPONSE", `${operation.op} returned an unexpected result`);
+    }
+    return reply;
   }
 
   async negotiate(options?: Options): Promise<Capabilities> {
-    const result = await this.request({ op: "negotiate", options });
-    if (result.kind !== "capabilities") {
-      throw new RuntimeError("INVALID_RESPONSE", "Negotiation returned an unexpected result");
-    }
-    return result;
+    return await this.request({ op: "negotiate", options }) as Capabilities;
+  }
+
+  /** Parse a MathML document into the Formula wire model, under the pinned contract. */
+  async parse(source: string, options?: Options): Promise<ParsedFormula> {
+    return await this.request({ op: "parse", format: "mathml", source, options }) as ParsedFormula;
   }
 
   async render(formula: Record<string, unknown>, formulaContract: ContractIdentity,
     options?: Options, output: "svg" | "png" = "svg"): Promise<SvgResult> {
-    const result = await this.request({ op: "render", formula, formula_contract: formulaContract, options, output });
-    if (result.kind !== "svg") {
-      throw new RuntimeError("INVALID_RESPONSE", "Rendering returned an unexpected result");
-    }
-    return result;
+    return await this.request({ op: "render", formula, formula_contract: formulaContract, options, output }) as SvgResult;
   }
 }

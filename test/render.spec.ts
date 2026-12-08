@@ -3,10 +3,14 @@ import assert from "node:assert/strict";
 import { Runtime, RuntimeError, LogifosError } from "../src/public.js";
 import { verifyArtifact, sha256 } from "../src/integrity.js";
 import { initialize as initializeBrowser } from "../src/browser.js";
+import { errorCodes, errorStages } from "../src/types.js";
 
 const encode = (value: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(value));
 const refusal = { abi_version: 1, schema_version: 1, ok: false,
   error: { code: "MISSING_FONT", message: "Caller fonts required", path: "/options/fonts", stage: "contract" } };
+const foreign = { origin: "test", revision: "0".repeat(40), schema_path: "formula.json", sha256: "0".repeat(64) };
+const success = (result: unknown) => ({ abi_version: 1, schema_version: 1, ok: true, result });
+const invalid = (error: unknown) => error instanceof RuntimeError && error.code === "INVALID_RESPONSE";
 
 function runtime(reply: unknown): Runtime {
   return new Runtime({ request_json: () => encode(reply), max_request_bytes: () => 262144 });
@@ -46,12 +50,35 @@ describe("response handling", () => {
     }
     assert.equal(calls, 1);
   });
-  it("rejects incompatible results for negotiation and render", async () => {
-    const instance = runtime({ abi_version: 1, schema_version: 1, ok: true,
-      result: { kind: "formula", value: {} } });
-    await assert.rejects(instance.negotiate(), RuntimeError);
-    await assert.rejects(instance.render({}, { origin: "test", revision: "0".repeat(40),
-      schema_path: "formula.json", sha256: "0".repeat(64) }), RuntimeError);
+  for (const code of errorCodes) for (const stage of errorStages) {
+    it(`preserves a ${code} refusal at stage ${stage}`, () => {
+      assert.throws(() => runtime({ ...refusal, error: { ...refusal.error, code, stage } }).requestBytes(new Uint8Array()),
+        error => error instanceof LogifosError && error.code === code && error.stage === stage);
+    });
+  }
+  it("rejects a result of another operation's shape", async () => {
+    const rendered = runtime(success({ svg: "<svg/>" }));
+    await assert.rejects(rendered.negotiate(), invalid);
+    await assert.rejects(rendered.parse("<math/>"), invalid);
+    await assert.rejects(rendered.request({ op: "transform", format: "mathml", direction: "syntax_to_formula",
+      input: {}, input_contract: foreign, output_contract: foreign }), invalid);
+    const model = runtime(success({ model: { class: "Math::Formula" }, formula_contract: foreign }));
+    await assert.rejects(model.negotiate(), invalid);
+    await assert.rejects(model.render({}, foreign), invalid);
+    const caps = runtime(success({ kind: "capabilities" }));
+    await assert.rejects(caps.parse("<math/>"), invalid);
+    await assert.rejects(caps.render({}, foreign), invalid);
+  });
+  it("returns each operation's own shape, and parse sends the MathML source", async () => {
+    let sent: unknown;
+    const instance = new Runtime({ request_json: bytes => {
+      sent = JSON.parse(new TextDecoder().decode(bytes));
+      return encode(success({ model: { class: "Math::Formula" }, formula_contract: foreign }));
+    }, max_request_bytes: () => 262144 });
+    assert.deepEqual(await instance.parse("<math><mi>x</mi></math>"), { model: { class: "Math::Formula" }, formula_contract: foreign });
+    assert.deepEqual(sent, { op: "parse", format: "mathml", source: "<math><mi>x</mi></math>", abi_version: 1, schema_version: 1 });
+    assert.deepEqual(await runtime(success({ svg: "<svg/>" })).render({ class: "Math::Formula" }, foreign), { svg: "<svg/>" });
+    assert.deepEqual(await runtime(success({ kind: "capabilities" })).negotiate(), { kind: "capabilities" });
   });
   it("snapshots font subarrays, formulas and options before hashing", async () => {
     let actual: unknown;
