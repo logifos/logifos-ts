@@ -3,8 +3,10 @@
 TypeScript transport for the shared Logifos Rust core, compiled to WASM. This
 ES module package supports Node.js 22+ and a separate browser entry. It does not
 contain a layout engine, bundled fonts, generated WASM, or a rendering fallback.
-Only version negotiation currently succeeds. Rendering returns a typed core
-refusal; no SVG, metrics, or PNG output is available yet.
+`negotiate`, `parse` and `render` are the implemented operations: `parse` returns
+the Formula wire model, `render` returns an SVG document with a supplied math
+font. The core's typed refusals are preserved; there are no metrics and no PNG
+output.
 
 ## Installation
 
@@ -23,16 +25,13 @@ import { initialize, LogifosError } from "logifos";
 
 const runtime = await initialize({ artifactDirectory: "./wasm-transport" });
 const capabilities = await runtime.negotiate();
-console.log(capabilities.implemented_operations); // []
+console.log(capabilities.implemented_operations); // ["negotiate", "parse", "render"]
 
-try {
-  await runtime.request({
-    op: "parse", format: "mathml", source: "<math><mi>α</mi></math>",
-  });
-} catch (error) {
-  if (error instanceof LogifosError) console.log(error.code); // NOT_IMPLEMENTED
-  else throw error;
-}
+const { model, formula_contract } = await runtime.parse("<math><mi>α</mi></math>");
+const rendered = await runtime.render(model, formula_contract, {
+  fonts: [{ id: "Grading", bytes: fontBytes }], fallback_order: ["Grading"],
+});
+console.log(rendered.svg.startsWith("<svg")); // true
 ```
 
 `logifos/node` explicitly selects the same Node loader. Initialization always
@@ -65,15 +64,21 @@ Each initialization has independent bindgen/WASM state.
 `runtime.request(request)` returns a promise for the core result. The wrapper
 supplies ABI and schema version 1 and passes explicit operations and options
 through the facade JSON boundary. `runtime.negotiate(options?)` returns typed
-capabilities. The core currently advertises empty implemented-operation and
-output lists, unresolved model identities, and its transport limits.
+capabilities: the implemented operations, the outputs, the one pinned
+`formula_contract` (the identity `parse` encodes against), and the limits.
+`runtime.parse(source, options?)` returns `{ model, formula_contract }`, the
+Formula wire model (`{class, fields}`). `transform` is recognized by the
+envelope and always refuses `UNPINNED_CONTRACT`.
 
-`runtime.render(formula, formulaContract, options?, output = "svg")` also returns
-a promise. It requires the caller's contract identity and currently rejects:
-SVG without fonts produces `MISSING_FONT`; SVG with valid font-byte identities
-produces `UNPINNED_CONTRACT`; PNG produces `UNSUPPORTED_OUTPUT`. Contract
-identities cannot enable rendering while the core's model pins remain unresolved.
-The old synchronous `render` stub and `NotImplementedError` export were removed.
+`runtime.render(formula, formulaContract, options?, output = "svg")` returns
+`{ svg }`, the document's markup; the core reports no metrics. `render` accepts
+exactly the pinned contract (`UNSUPPORTED_CONTRACT` otherwise) and refuses, in
+the core's order: a font resource with a bad shape (`INVALID_REQUEST`), bad
+byte identities (`FONT_HASH_MISMATCH`, `INVALID_FONT`), no fonts at all
+(`MISSING_FONT`), a model that does not decode as the wire vocabulary
+(`INVALID_FORMULA`), and bytes that are not a usable math face (`INVALID_FONT`).
+PNG produces `UNSUPPORTED_OUTPUT`. A construct the layout does not have yet
+refuses `NOT_IMPLEMENTED`.
 
 Options support `font_size_px`, `display`, `color`, `fallback_order`, resource
 `limits`, and caller-supplied fonts:
@@ -110,7 +115,7 @@ core returns `RESOURCE_LIMIT`.
 
 The package exports `receiptSha256`, an exact SHA-256 trust anchor for the
 supported transport receipt. The receipt binds source inputs, Cargo.lock,
-Rust 1.95.0, wasm-bindgen 0.2.105, wire-contract schemas, and generated artifact
+Rust 1.95.0, wasm-bindgen 0.2.130, wire-contract schemas, and generated artifact
 files. Initialization rejects a different receipt before executing glue, then
 checks each selected target file against the trusted receipt. Node additionally
 checks the complete two-target file inventory and hashes both targets, rejecting
@@ -148,6 +153,9 @@ a temporary tarball offline, exercises actual Node and web WASM transport in
 Node, compares refusals to the pinned core, tests resource-refusal reuse and
 artifact tampering, checks installed declarations for both resolution conditions,
 and traverses browser imports for Node dependencies. The repository has no lint
-script. `npm run test:package -- --browser` additionally requires an existing
-Chrome executable (`CHROME_BIN` may override it) and runs a browser transport
-smoke. Running web modules in Node does not qualify browsers or rendering.
+script. With `LOGIFOS_TEST_FONT` naming a math font file, the installed-package
+check renders every document of `test/corpus.mjs` - the replay corpus, whose
+`outcome` per document is the pinned engine revision's - in Node and, with
+`-- --browser` (an existing Chrome executable; `CHROME_BIN` may override it),
+replays the same corpus in Chrome and requires the browser's results to equal
+Node's. Without a font the replay still runs, stopping at the font refusals.

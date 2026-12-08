@@ -38,13 +38,15 @@ await runtimeCases(api, browserApi, ${JSON.stringify(resolve(artifactDirectory))
 execFileSync(process.execPath, ["--test", join(consumer, "check.mjs")], { cwd: consumer, env, stdio: "inherit" });
 
 writeFileSync(join(consumer, "check.mts"), `
-import { initialize, LogifosError, type Capabilities, type SvgResult, type ContractIdentity } from "logifos";
+import { initialize, LogifosError, type Capabilities, type ParsedFormula, type SvgResult, type ContractIdentity } from "logifos";
 import { initialize as browserInitialize } from "logifos/browser";
 const runtime = await initialize({ artifactDirectory: "./artifact" });
 const capabilities: Capabilities = await runtime.negotiate();
 const contract: ContractIdentity = { origin: "example", revision: "0".repeat(40), schema_path: "formula.json", sha256: "0".repeat(64) };
+const parsed: Promise<ParsedFormula> = runtime.parse("<math><mi>x</mi></math>");
 const rendered: Promise<SvgResult> = runtime.render({}, contract, { fonts: [{ id: "Example", bytes: new Uint8Array([1]) }] });
 void rendered;
+void parsed;
 void capabilities;
 void LogifosError;
 void browserInitialize({ artifactUrl: "https://example.invalid/wasm/" });
@@ -54,6 +56,10 @@ initialize({});
 runtime.negotiate({ fonts: [{ id: "Example", bytes: "abc" }] });
 // @ts-expect-error no PDF output
 runtime.render({}, contract, {}, "pdf");
+// @ts-expect-error the pinned contract is never null
+capabilities.formula_contract = null;
+// @ts-expect-error a render returns the document only, no metrics
+rendered.then(value => value.metrics);
 `);
 writeFileSync(join(consumer, "browser.mts"), `
 import { initialize } from "logifos";
@@ -88,4 +94,7 @@ inspectBrowser("browser.js");
 assert.ok(visited.size >= 5);
 assert.ok(!readdirSync(dist).some(name => name.endsWith(".wasm")));
 console.log(`Installed declarations and browser dependency graph passed; ${pack.files.length} package files`);
-if (process.argv.includes("--browser")) await checkBrowser(consumer, scratch, resolve(artifactDirectory));
+if (process.argv.includes("--browser")) await checkBrowser(consumer, scratch, resolve(artifactDirectory), {
+  font: process.env.LOGIFOS_TEST_FONT ? readFileSync(process.env.LOGIFOS_TEST_FONT) : undefined,
+  nodeResults: JSON.parse(readFileSync(join(scratch, "corpus-node.json"), "utf8")),
+});
