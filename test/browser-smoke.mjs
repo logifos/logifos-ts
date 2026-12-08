@@ -3,39 +3,59 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { join, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
-export async function checkBrowser(consumer, scratch, artifactDirectory) {
+// The installed browser entry in headless Chrome: initialization, negotiation,
+// a typed refusal, a real render when a font is served, and the corpus replay,
+// whose results must equal the Node replay's.
+export async function checkBrowser(consumer, scratch, artifactDirectory, { font, nodeResults }) {
+  assert.ok(nodeResults, "The Node corpus replay results are required");
   const page = `<!doctype html><body><script type="module">
-import { initialize, LogifosError } from "/dist/browser.js";
+const report = {};
 try {
+  const { initialize, LogifosError } = await import("/dist/browser.js");
+  const { corpus, replay } = await import("/corpus.mjs");
   const pending = initialize({ artifactUrl: new URL("/artifact/", location.href) });
   if (!(pending instanceof Promise)) throw Error("Initialization must be asynchronous");
   const runtime = await pending;
   const capabilities = await runtime.negotiate();
-  if (capabilities.kind !== "capabilities" || capabilities.implemented_operations.length) throw Error("Unexpected capabilities");
-  try { await runtime.request({ op: "parse", format: "mathml", source: "<math><mi>α</mi></math>" }); }
-  catch (error) {
-    if (!(error instanceof LogifosError) || error.code !== "NOT_IMPLEMENTED") throw error;
-    document.body.dataset.result = "passed";
+  if (capabilities.kind !== "capabilities" || capabilities.implemented_operations.join() !== "negotiate,parse,render") throw Error("Unexpected capabilities");
+  try { await runtime.parse("<math>"); throw Error("A malformed document must refuse"); }
+  catch (error) { if (!(error instanceof LogifosError) || error.code !== "INVALID_SOURCE") throw error; }
+  const font = ${font ? 'new Uint8Array(await (await fetch("/font")).arrayBuffer())' : "undefined"};
+  if (font) {
+    const { model, formula_contract } = await runtime.parse(corpus[0].source);
+    const { svg } = await runtime.render(model, formula_contract, { fonts: [{ id: "Browser", bytes: font }], fallback_order: ["Browser"] });
+    if (!svg.startsWith("<svg ") || !svg.includes("<path")) throw Error("The browser did not render");
   }
-} catch (error) { document.body.textContent = String(error); }
-finally { await fetch("/result", { method: "POST", body: document.documentElement.outerHTML }); }
+  report.results = await replay(runtime, { font, documents: corpus });
+} catch (error) { report.error = String(error?.stack ?? error); }
+finally { await fetch("/result", { method: "POST", body: JSON.stringify(report) }); }
 </script>`;
   const dist = join(consumer, "node_modules/logifos/dist");
+  const fontBytes = font ? Buffer.from(font) : null;
+  const requested = [];
   let complete;
   const completion = new Promise(resolve => { complete = resolve; });
   const server = createServer(async (request, response) => {
+    requested.push(request.url);
     try {
       if (request.url === "/result" && request.method === "POST") {
-        let dom = "";
+        let body = "";
         request.setEncoding("utf8");
-        for await (const chunk of request) dom += chunk;
+        for await (const chunk of request) body += chunk;
         response.end();
-        complete(dom);
+        complete(JSON.parse(body));
         return;
       }
       if (request.url === "/") { response.setHeader("Content-Type", "text/html; charset=utf-8"); response.end(page); return; }
+      if (request.url === "/corpus.mjs") {
+        response.setHeader("Content-Type", "text/javascript");
+        response.end(await readFile(join(dirname(fileURLToPath(import.meta.url)), "corpus.mjs")));
+        return;
+      }
+      if (request.url === "/font" && fontBytes) { response.setHeader("Content-Type", "application/octet-stream"); response.end(fontBytes); return; }
       const route = new URL(request.url, "http://localhost").pathname;
       const [root, suffix] = route.startsWith("/dist/") ? [dist, route.slice(6)] :
         route.startsWith("/artifact/") ? [artifactDirectory, route.slice(10)] : [null, ""];
@@ -62,15 +82,16 @@ finally { await fetch("/result", { method: "POST", body: document.documentElemen
     chrome.stderr.setEncoding("utf8");
     chrome.stderr.on("data", chunk => { stderr = (stderr + chunk).slice(-65536); });
     closed = once(chrome, "close");
-    const stdout = await Promise.race([
+    const report = await Promise.race([
       completion,
       closed.then(([code, signal]) => { throw Error(`Chrome exited before browser completion (${code ?? signal}): ${stderr}`); }),
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(Error(`Browser smoke timed out waiting for page completion: ${stderr}`)), 30000);
+        timer = setTimeout(() => reject(Error(`Browser smoke timed out waiting for page completion; requested: ${requested.join(" ")}; ${stderr}`)), 60000);
       }),
     ]);
-    assert.match(stdout, /<body data-result="passed">/, "Browser installed-package smoke failed");
-    console.log("Browser installed-package transport smoke passed");
+    assert.equal(report.error, undefined, `Browser installed-package smoke failed: ${report.error}`);
+    assert.deepEqual(report.results, nodeResults, "The browser corpus replay differs from Node's");
+    console.log(`Browser installed-package transport smoke passed; ${report.results.length} corpus documents replay identically in Chrome`);
   } finally {
     clearTimeout(timer);
     if (chrome) {

@@ -42,42 +42,39 @@ export interface Capabilities {
   kind: "capabilities";
   abi_versions: number[];
   schema_versions: number[];
-  implemented_operations: ("parse" | "transform" | "render")[];
+  /** The only operations the core will not refuse as unimplemented. */
+  implemented_operations: ("negotiate" | "parse" | "render")[];
   outputs: "svg"[];
-  formula_contract: ContractIdentity | null;
-  syntax_contract: ContractIdentity | null;
+  /** The one Formula contract `render` accepts, as `parse` encoded against it. */
+  formula_contract: ContractIdentity;
+  syntax_contract: null;
   limits: Partial<Record<LimitName, number>>;
 }
 
-export interface SvgResult {
-  kind: "svg";
-  media_type: "image/svg+xml";
-  encoding: "utf-8";
-  svg: string;
-  metrics: {
-    unit: "css_px"; width: number; height: number; depth: number; baseline: number;
-    ink_bounds: { x: number; y: number; width: number; height: number };
-  };
-  fonts_used: { id: string; sha256: string; face_index: number }[];
+/** What `parse` returns: the Formula wire model (`{class, fields}`) and the contract it was encoded against. */
+export interface ParsedFormula {
+  model: Record<string, unknown>;
+  formula_contract: ContractIdentity;
 }
 
-export type Result = Capabilities | SvgResult |
-  { kind: "syntax"; format: "mathml"; syntax_contract: ContractIdentity;
-    value: Record<string, unknown> } |
-  { kind: "formula"; formula_contract: ContractIdentity;
-    value: Record<string, unknown> };
+/** What `render` returns. The core reports no metrics. */
+export interface SvgResult {
+  svg: string;
+}
 
+export type Result = Capabilities | ParsedFormula | SvgResult;
+
+/** The codes the core emits; a reply carrying another code is a protocol failure. */
 export const errorCodes = [
-  "INVALID_UTF8", "INVALID_JSON", "INVALID_REQUEST", "UNSUPPORTED_ABI",
-  "UNSUPPORTED_SCHEMA", "UNKNOWN_OPTION", "RESOURCE_LIMIT", "INVALID_FONT",
-  "FONT_HASH_MISMATCH", "MISSING_FONT", "MISSING_GLYPH", "UNPINNED_CONTRACT",
-  "CONTRACT_MISMATCH", "INVALID_MODEL", "UNSUPPORTED_SYNTAX", "UNSUPPORTED_OUTPUT",
-  "NOT_IMPLEMENTED", "ALLOCATION_FAILED", "INTERNAL_ERROR",
+  "INVALID_JSON", "INVALID_UTF8", "UNSUPPORTED_ABI", "UNSUPPORTED_SCHEMA",
+  "INVALID_REQUEST", "UNKNOWN_OPTION", "RESOURCE_LIMIT", "INVALID_SOURCE",
+  "TRANSFORM_FAILED", "WIRE_FAILED", "INVALID_FORMULA", "UNSUPPORTED_CONTRACT",
+  "UNSUPPORTED_OUTPUT", "MISSING_FONT", "INVALID_FONT", "FONT_HASH_MISMATCH",
+  "NOT_IMPLEMENTED", "MISSING_GLYPH", "MISSING_METRICS", "INVALID_GEOMETRY",
+  "RENDER_FAILED", "UNPINNED_CONTRACT",
 ] as const;
 export type ErrorCode = typeof errorCodes[number];
-export const errorStages = [
-  "decode", "contract", "parse", "transform", "font", "layout", "svg", "transport",
-] as const;
+export const errorStages = ["decode", "contract"] as const;
 export interface ErrorDetails {
   code: ErrorCode;
   message: string;
