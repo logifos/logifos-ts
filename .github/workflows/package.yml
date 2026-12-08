@@ -16,7 +16,7 @@ jobs:
   package:
     runs-on: ubuntu-latest
     env:
-      CORE_REV: 7e33e20becb49f3dbf8eab786fe7d97bf82939f7
+      CORE_REV: 65a8866b316d4fe5a57bfd450a2e6af088a24b9e
       WASM_CONTRACT_DIR: ${{ github.workspace }}/.ci/contracts/contracts
     steps:
       - uses: actions/checkout@v4
@@ -40,7 +40,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: logifos/logifos-rs
-          ref: d847288ae655673baa8d645e9338afe5ca34506b
+          ref: 65a8866b316d4fe5a57bfd450a2e6af088a24b9e
           path: .ci/contracts
           persist-credentials: false
       - name: Install WASM toolchain
@@ -48,7 +48,7 @@ jobs:
           rustup toolchain install 1.95.0 --profile minimal --no-self-update
           rustup target add --toolchain 1.95.0 wasm32-unknown-unknown
       - name: Install pinned wasm-bindgen CLI
-        run: rustup run 1.95.0 cargo install wasm-bindgen-cli --version 0.2.105 --locked -j 2 --root "${RUNNER_TEMP}/wasm-tools"
+        run: rustup run 1.95.0 cargo install wasm-bindgen-cli --version 0.2.130 --locked -j 2 --root "${RUNNER_TEMP}/wasm-tools"
       - name: Build verified WASM artifact
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
@@ -59,9 +59,17 @@ jobs:
         run: |
           rustup run 1.95.0 cargo fetch --locked --manifest-path .ci/core/Cargo.toml
           bash .ci/core/scripts/build-wasm.sh "$LOGIFOS_WASM_ARTIFACT"
+      # The engine's grading face, from the source its corpus/fonts.json pins,
+      # so the package renders through a real face in Node and Chrome.
+      - name: Fetch the grading font
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/STIXTwoMath-Regular.ttf" \
+            "https://raw.githubusercontent.com/google/fonts/823468bd7825152bce2b8fd2cf740432ad2fce8d/ofl/stixtwomath/STIXTwoMath-Regular.ttf"
+          echo "562551b15b836e6e01d1b7350909baf3c8c8d83260c1190fbf4544333e6936de  $RUNNER_TEMP/STIXTwoMath-Regular.ttf" | sha256sum -c -
       - run: npm run test:package -- --browser
         env:
           LOGIFOS_WASM_ARTIFACT: ${{ runner.temp }}/logifos-wasm
+          LOGIFOS_TEST_FONT: ${{ runner.temp }}/STIXTwoMath-Regular.ttf
       - name: Keep the verified tarball for the release
         run: |
           mkdir -p "$RUNNER_TEMP/package"
