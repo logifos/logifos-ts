@@ -65,8 +65,7 @@ export async function runtimeCases(api, browserApi, artifactDirectory, scratch) 
   });
   await test("parse refusals preserve the core envelope", async () => {
     for (const [text, code] of [["<math>", "INVALID_SOURCE"], ["x", "INVALID_SOURCE"],
-      ["<math><nope/></math>", "TRANSFORM_FAILED"],
-      ['<math><mstyle mathbackground="red"><mi>x</mi></mstyle></math>', "WIRE_FAILED"]]) {
+      ["<math><nope/></math>", "TRANSFORM_FAILED"]]) {
       await compareRefusal(instance.parse(text), { op: "parse", format: "mathml", source: text }, code);
     }
     await assert.rejects(instance.parse("<math>"),

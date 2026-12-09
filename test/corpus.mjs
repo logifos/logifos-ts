@@ -1,6 +1,8 @@
 // The replay corpus: one MathML document per construct the engine lays out, and
 // the refusals it names. `outcome` is what the pinned engine revision does:
-// "svg" when the document renders, else the code it refuses with. A re-pin
+// "svg" when the document renders, "parse:<CODE>" when parsing refuses, or
+// "render:<CODE>" when parsing succeeds and rendering refuses with CODE
+// (`path` carries the refusal path when it is not empty). A re-pin
 // that changes an outcome changes it here, in the same pull request.
 
 export const corpus = [
@@ -53,12 +55,12 @@ export const corpus = [
   { name: "dtd", outcome: "INVALID_SOURCE", source: "<!DOCTYPE math SYSTEM \"https://invalid.example/math.dtd\"><math/>" },
   { name: "unknown-element", outcome: "TRANSFORM_FAILED", source: "<math><munknown><mi>x</mi></munknown></math>" },
   { name: "movable-limits", outcome: "TRANSFORM_FAILED", source: "<math><munder movablelimits=\"true\"><mo>lim</mo><mi>n</mi></munder></math>" },
-  { name: "math-background", outcome: "WIRE_FAILED", source: "<math><mstyle mathbackground=\"red\"><mi>x</mi></mstyle></math>" },
-  { name: "column-align", outcome: "WIRE_FAILED", source: "<math><mtable columnalign=\"right center left\"><mtr><mtd><mi>a</mi></mtd><mtd><mo>=</mo></mtd><mtd><mn>1</mn></mtd></mtr></mtable></math>" },
-  { name: "space", outcome: "WIRE_FAILED", source: "<math><mi>a</mi><mspace width=\"1em\"/><mi>b</mi></math>" },
-  { name: "stretchy", outcome: "WIRE_FAILED", source: "<math><mrow><mo stretchy=\"false\">(</mo><mi>x</mi><mo stretchy=\"false\">)</mo></mrow></math>" },
-  { name: "script-level", outcome: "WIRE_FAILED", source: "<math><mstyle scriptlevel=\"1\"><mi>x</mi></mstyle></math>" },
-  { name: "enclosed-long-divisor", outcome: "NOT_IMPLEMENTED", source: "<math><menclose notation=\"longdiv\"><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow></menclose></math>" },
+  { name: "math-background", outcome: "svg", source: "<math><mstyle mathbackground=\"red\"><mi>x</mi></mstyle></math>" },
+  { name: "column-align", outcome: "svg", source: "<math><mtable columnalign=\"right center left\"><mtr><mtd><mi>a</mi></mtd><mtd><mo>=</mo></mtd><mtd><mn>1</mn></mtd></mtr></mtable></math>" },
+  { name: "space", outcome: "svg", source: "<math><mi>a</mi><mspace width=\"1em\"/><mi>b</mi></math>" },
+  { name: "stretchy", outcome: "svg", source: "<math><mrow><mo stretchy=\"false\">(</mo><mi>x</mi><mo stretchy=\"false\">)</mo></mrow></math>" },
+  { name: "script-level", outcome: "render:INVALID_FORMULA", path: "/formula", source: "<math><mstyle scriptlevel=\"1\"><mi>x</mi></mstyle></math>" },
+  { name: "enclosed-long-divisor", outcome: "render:NOT_IMPLEMENTED", source: "<math><menclose notation=\"longdiv\"><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow></menclose></math>" },
 ];
 
 /** Parse, then render, every document through a runtime. A typed refusal is
@@ -88,6 +90,9 @@ export async function replay(runtime, { font, documents = corpus } = {}) {
 export function expected(document, font) {
   const outcome = document.outcome;
   if (outcome === "svg") return font ? { parsed: true, svg: "svg" } : { parsed: true, code: "MISSING_FONT", path: "/options/fonts" };
-  if (outcome === "NOT_IMPLEMENTED") return font ? { parsed: true, code: outcome, path: "" } : { parsed: true, code: "MISSING_FONT", path: "/options/fonts" };
+  if (outcome.startsWith("render:")) {
+    return font ? { parsed: true, code: outcome.slice("render:".length), path: document.path ?? "" }
+                : { parsed: true, code: "MISSING_FONT", path: "/options/fonts" };
+  }
   return { code: outcome, path: "/source" };
 }
