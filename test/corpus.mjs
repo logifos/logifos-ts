@@ -59,7 +59,7 @@ export const corpus = [
   { name: "column-align", outcome: "svg", source: "<math><mtable columnalign=\"right center left\"><mtr><mtd><mi>a</mi></mtd><mtd><mo>=</mo></mtd><mtd><mn>1</mn></mtd></mtr></mtable></math>" },
   { name: "space", outcome: "svg", source: "<math><mi>a</mi><mspace width=\"1em\"/><mi>b</mi></math>" },
   { name: "stretchy", outcome: "svg", source: "<math><mrow><mo stretchy=\"false\">(</mo><mi>x</mi><mo stretchy=\"false\">)</mo></mrow></math>" },
-  { name: "script-level", outcome: "render:INVALID_FORMULA", path: "/formula", source: "<math><mstyle scriptlevel=\"1\"><mi>x</mi></mstyle></math>" },
+  { name: "script-level", outcome: "svg", source: "<math><mstyle scriptlevel=\"1\"><mi>x</mi></mstyle></math>" },
   { name: "enclosed-long-divisor", outcome: "render:NOT_IMPLEMENTED", source: "<math><menclose notation=\"longdiv\"><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow></menclose></math>" },
 ];
 
