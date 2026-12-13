@@ -19,7 +19,7 @@ const npm = (args, cwd) => execFileSync(npmCommand, [...npmPrefix, ...args], {
   cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"],
 });
 const [pack] = JSON.parse(npm(["pack", "--json", "--pack-destination", scratch], repo));
-const modules = ["browser", "errors", "index", "integrity", "node", "pin", "public", "runtime", "types"];
+const modules = ["browser", "config", "errors", "index", "integrity", "node", "pin", "public", "runtime", "types"];
 const expected = ["LICENSE.txt", "README.md", "package.json",
   ...modules.flatMap(name => [`dist/${name}.js`, `dist/${name}.d.ts`])];
 assert.deepEqual(pack.files.map(file => file.path).sort(), expected.sort());
