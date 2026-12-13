@@ -43,14 +43,40 @@ export type DesignConstant =
   | "radical_display_style_vertical_gap" | "radical_rule_thickness"
   | "radical_extra_ascender" | "radical_kern_before_degree" | "radical_kern_after_degree";
 
-/** The design block of a render request: overrides in em, an operator-dictionary
- * spacing scale, the emission's canvas, and the alternative-text syntax. */
+/** The alignment spellings the design accepts. */
+export type DesignAlign = "left" | "center" | "right";
+
+/** The per-structure behavior defaults: each replaces only the model's
+ * implicit default — an authored statement on the formula always wins. */
+export interface DesignStructures {
+  big_operator?: { inline_limits?: boolean };
+  fraction?: { bar?: boolean; numerator_alignment?: DesignAlign;
+               denominator_alignment?: DesignAlign };
+  scripts?: { italic_kerning?: boolean; align_outward?: boolean };
+  bracket?: { extent?: "symmetric"; center_on_axis?: boolean };
+  matrix?: { equal_row_heights?: boolean; equal_column_widths?: boolean;
+             gap_outside_rows?: boolean; gap_outside_columns?: boolean;
+             cell_alignment?: DesignAlign; row_gap_em?: number; column_gap_em?: number };
+  stack?: { tight_layout?: boolean };
+  /** `adjustment_scale` is reserved on the wire (NOT_IMPLEMENTED). */
+  group?: { nudge_x_em?: number; nudge_y_em?: number };
+}
+
+/** The design block of a render request: overrides in em, the operator
+ * spacing, the structure behavior defaults, the emission's canvas, and the
+ * alternative-text syntax. An absent field keeps the font's own value. */
 export interface Design {
   version: 1;
   math_constants?: Partial<Record<DesignConstant, number>>;
-  spacing?: { scale?: number };
+  /** The friendly aliases; capital_height_em and italic_slant_deg are
+   * reserved on the wire (NOT_IMPLEMENTED). */
+  typography?: { axis_height_em?: number };
+  script_scale_percent?: number;
+  script_script_scale_percent?: number;
+  spacing?: { scale?: number; thin_mu?: number; medium_mu?: number; thick_mu?: number };
+  structures?: DesignStructures;
   canvas?: { padding_px?: number; background?: string | null };
-  alt_text?: "none" | "mathml";
+  alt_text?: "none" | "mathml" | "latex";
 }
 
 export interface Options {
