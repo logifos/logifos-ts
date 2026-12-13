@@ -111,6 +111,42 @@ Use the generated artifact's checked entry, never its raw bindgen function. Its
 request ceiling prevents copying oversized caller buffers into WASM before the
 core returns `RESOURCE_LIMIT`.
 
+### Render configuration
+
+The design of a render — the spacing, the MATH-table constants the layout
+reads, the canvas and the alternative text — travels in `options.design`. The
+`Design` type names all 51 MATH constants, so an unknown name is a compile
+error and a misspelling never reaches the wire:
+
+```ts
+const options = resolveConfig(undefined, {
+  version: 1,
+  math_constants: { fraction_rule_thickness: 0.08, axis_height: 0.28 },
+  spacing: { scale: 1.2 },        // multiplies the operator dictionary's spacing
+  canvas: { padding_px: 4, background: "#ffffff" },
+  alt_text: "mathml",             // the SVG <desc> carries the MathML spelling
+});
+const { svg } = await runtime.render(model, formulaContract, options);
+```
+
+`resolveConfig(options, config)` accepts a mapping or the text of a
+configuration document (`parseConfig` reads it; the document is JSON, which is
+also valid YAML) and merges the design into the options without mutating
+either. In Node, `loadConfig(path)` reads the file:
+
+```ts
+import { initialize, loadConfig } from "logifos";
+const runtime = await initialize({ artifactDirectory });
+const { svg } = await runtime.render(model, formulaContract, resolveConfig(undefined, await loadConfig("design.json")));
+```
+
+A field the configuration does not name keeps the font's own value, so an empty
+document changes nothing. `ConfigError` names an unknown top-level field or an
+unsupported version; the engine validates every constant and value inside and
+refuses typed with the field's path (`INVALID_REQUEST` at
+`/options/design/math_constants/<name>`). Pass a config or an authored
+`options.design`, never both.
+
 ## Artifact integrity and packaging
 
 The package exports `receiptSha256`, an exact SHA-256 trust anchor for the
