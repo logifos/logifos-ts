@@ -67,3 +67,30 @@ describe("resolveConfig", () => {
       (error: unknown) => error instanceof ConfigError && /not both/.test(error.message));
   });
 });
+
+describe("the full design surface", () => {
+  it("types every family the wire accepts", () => {
+    const design: Design = {
+      version: 1,
+      typography: { axis_height_em: 0.28 },
+      script_scale_percent: 70,
+      script_script_scale_percent: 50,
+      math_constants: { fraction_rule_thickness: 0.08 },
+      spacing: { scale: 1.2, thin_mu: 3, medium_mu: 4, thick_mu: 5 },
+      structures: {
+        big_operator: { inline_limits: true },
+        fraction: { bar: false, denominator_alignment: "left" },
+        scripts: { italic_kerning: false, align_outward: true },
+        bracket: { extent: "symmetric", center_on_axis: true },
+        matrix: { equal_row_heights: true, cell_alignment: "left", row_gap_em: 0.1 },
+        stack: { tight_layout: true },
+        group: { nudge_x_em: 0.1 },
+      },
+      canvas: { padding_px: 4, background: "#ffffff" },
+      alt_text: "latex",
+    };
+    const merged = resolveConfig(undefined, design) as Options & { design: Design };
+    assert.equal(merged.design.structures?.bracket?.extent, "symmetric");
+    assert.equal(merged.design.alt_text, "latex");
+  });
+});

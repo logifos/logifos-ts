@@ -1,7 +1,10 @@
 import type { Design, Options } from "./types.js";
 
 /** The closed set of a design's top-level fields. */
-const designFields = new Set(["version", "math_constants", "spacing", "canvas", "alt_text"]);
+const designFields = new Set([
+  "version", "math_constants", "typography", "script_scale_percent",
+  "script_script_scale_percent", "spacing", "canvas", "alt_text", "structures",
+]);
 
 /** A configuration is not a valid design block: wrong shape, unknown field, or
  * an unsupported version. The engine validates everything inside the fields. */
