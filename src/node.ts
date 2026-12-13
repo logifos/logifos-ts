@@ -3,9 +3,11 @@ import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileFunction } from "node:vm";
 import { RuntimeError } from "./errors.js";
+import { parseConfig } from "./config.js";
 import { artifactFiles, decodeUtf8, initializationError, verifyArtifact } from "./integrity.js";
 import { Runtime } from "./runtime.js";
 import type { Transport } from "./runtime.js";
+import type { Design } from "./types.js";
 export * from "./public.js";
 
 export interface InitializeOptions { artifactDirectory: string | URL }
@@ -60,4 +62,11 @@ export async function initialize({ artifactDirectory }: InitializeOptions): Prom
   } catch (cause) {
     throw initializationError(cause);
   }
+}
+
+/** Reads a configuration file (Node only); the document is JSON, which is also
+ * valid YAML. An empty file is the empty design. */
+export async function loadConfig(path: string | URL): Promise<Design> {
+  const file = path instanceof URL ? fileURLToPath(path) : path;
+  return parseConfig(await readFile(file, "utf8"));
 }
