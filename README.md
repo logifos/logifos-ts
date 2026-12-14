@@ -123,6 +123,9 @@ const options = resolveConfig(undefined, {
   version: 1,
   math_constants: { fraction_rule_thickness: 0.08, axis_height: 0.28 },
   spacing: { scale: 1.2 },        // multiplies the operator dictionary's spacing
+  structures: {
+    fraction: { bar: false },     // the per-structure behavior defaults
+  },
   canvas: { padding_px: 4, background: "#ffffff" },
   alt_text: "mathml",             // the SVG <desc> carries the MathML spelling
 });
@@ -142,7 +145,10 @@ const { svg } = await runtime.render(model, formulaContract, resolveConfig(undef
 
 A field the configuration does not name keeps the font's own value, so an empty
 document changes nothing. `ConfigError` names an unknown top-level field or an
-unsupported version; the engine validates every constant and value inside and
+unsupported version; the closed set is every family of the design surface
+(`version`, `math_constants`, `typography`, `script_scale_percent`,
+`script_script_scale_percent`, `spacing`, `structures`, `canvas`, `alt_text`).
+The engine validates every constant and value inside and
 refuses typed with the field's path (`INVALID_REQUEST` at
 `/options/design/math_constants/<name>`). Pass a config or an authored
 `options.design`, never both.
