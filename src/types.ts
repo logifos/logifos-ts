@@ -49,7 +49,7 @@ export type DesignAlign = "left" | "center" | "right";
 /** The per-structure behavior defaults: each replaces only the model's
  * implicit default — an authored statement on the formula always wins. */
 export interface DesignStructures {
-  big_operator?: { inline_limits?: boolean };
+  big_operator?: { inline_limits?: boolean; grow?: boolean };
   fraction?: { bar?: boolean; numerator_alignment?: DesignAlign;
                denominator_alignment?: DesignAlign };
   scripts?: { italic_kerning?: boolean; align_outward?: boolean };
