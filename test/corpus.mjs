@@ -60,7 +60,7 @@ export const corpus = [
   { name: "space", outcome: "svg", source: "<math><mi>a</mi><mspace width=\"1em\"/><mi>b</mi></math>" },
   { name: "stretchy", outcome: "svg", source: "<math><mrow><mo stretchy=\"false\">(</mo><mi>x</mi><mo stretchy=\"false\">)</mo></mrow></math>" },
   { name: "script-level", outcome: "svg", source: "<math><mstyle scriptlevel=\"1\"><mi>x</mi></mstyle></math>" },
-  { name: "enclosed-long-divisor", outcome: "render:NOT_IMPLEMENTED", source: "<math><menclose notation=\"longdiv\"><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow></menclose></math>" },
+  { name: "enclosed-long-divisor", outcome: "svg", source: "<math><menclose notation=\"longdiv\"><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow></menclose></math>" },
 ];
 
 /** Parse, then render, every document through a runtime. A typed refusal is

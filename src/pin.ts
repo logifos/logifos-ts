@@ -1,2 +1,2 @@
 /** Exact transport receipt trusted by this runtime; generated binaries stay external. */
-export const receiptSha256 = "0ab2d0b603d602aaeace500c05e265162e51ce65ad4a2b6b51a3f0eb45051eb5";
+export const receiptSha256 = "36ab47f00f594e89a10bf5e77c21fe8178c33c5ef643b554485c296509e7c584";
