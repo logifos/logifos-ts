@@ -16,7 +16,7 @@ jobs:
   package:
     runs-on: ubuntu-latest
     env:
-      CORE_REV: caae12b2492efef7628c3e6f32d119b1e4876b0d
+      CORE_REV: 57425c9de7461fe2d74a101cb4a75d1b79d1abf5
       WASM_CONTRACT_DIR: ${{ github.workspace }}/.ci/contracts/contracts
     steps:
       - uses: actions/checkout@v4
@@ -40,7 +40,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: logifos/logifos-rs
-          ref: caae12b2492efef7628c3e6f32d119b1e4876b0d
+          ref: 57425c9de7461fe2d74a101cb4a75d1b79d1abf5
           path: .ci/contracts
           persist-credentials: false
       - name: Install WASM toolchain
