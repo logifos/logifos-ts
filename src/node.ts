@@ -10,11 +10,18 @@ import type { Transport } from "./runtime.js";
 import type { Design } from "./types.js";
 export * from "./public.js";
 
-export interface InitializeOptions { artifactDirectory: string | URL }
+export interface InitializeOptions {
+  /** Artifact root containing receipt.json, nodejs/ and web/. Defaults to the verified artifact bundled with this package. */
+  artifactDirectory?: string | URL;
+}
 
-/** Load an exact, caller-supplied artifact. No search paths or fallback engine. */
-export async function initialize({ artifactDirectory }: InitializeOptions): Promise<Runtime> {
+/** The verified artifact vendored into this package by the package gate. */
+const bundledArtifactDirectory = fileURLToPath(new URL("../vendor/logifos-wasm/", import.meta.url));
+
+/** Load the bundled verified artifact, or an exact caller-supplied artifact. */
+export async function initialize(options: InitializeOptions = {}): Promise<Runtime> {
   try {
+    const { artifactDirectory = bundledArtifactDirectory } = options;
     const root = artifactDirectory instanceof URL ? fileURLToPath(artifactDirectory) : resolve(artifactDirectory);
     for (const [directory, expected] of [
       [root, ["nodejs", "web", "receipt.json"]],

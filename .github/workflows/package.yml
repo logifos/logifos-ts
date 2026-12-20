@@ -1,10 +1,11 @@
 name: Package gate
 
-# Builds the verified WASM transport artifact from the pinned core and
-# qualifies the packed npm package against it: the installed runtime in
-# Node, the declarations under both resolution conditions, and the browser
-# smoke. CI calls it on every push and pull request; publish.yml calls it
-# as the release gate and publishes the tarball it verified.
+# Builds the verified WASM transport artifact from the pinned core, vendors
+# it into the package (vendor/logifos-wasm), and qualifies the packed npm
+# package: the installed runtime in Node (initialize() defaults to the
+# bundled artifact), the declarations under both resolution conditions, and
+# the browser smoke. CI calls it on every push and pull request; publish.yml
+# calls it as the release gate and publishes the tarball it verified.
 
 on:
   workflow_call:
@@ -59,6 +60,10 @@ jobs:
         run: |
           rustup run 1.95.0 cargo fetch --locked --manifest-path .ci/core/Cargo.toml
           bash .ci/core/scripts/build-wasm.sh "$LOGIFOS_WASM_ARTIFACT"
+      - name: Vendor the verified artifact into the package
+        run: |
+          mkdir -p vendor
+          cp -R "$RUNNER_TEMP/logifos-wasm" vendor/logifos-wasm
       # The engine's grading face, from the source its corpus/fonts.json pins,
       # so the package renders through a real face in Node and Chrome.
       - name: Fetch the grading font
@@ -68,7 +73,6 @@ jobs:
           echo "562551b15b836e6e01d1b7350909baf3c8c8d83260c1190fbf4544333e6936de  $RUNNER_TEMP/STIXTwoMath-Regular.ttf" | sha256sum -c -
       - run: npm run test:package -- --browser
         env:
-          LOGIFOS_WASM_ARTIFACT: ${{ runner.temp }}/logifos-wasm
           LOGIFOS_TEST_FONT: ${{ runner.temp }}/STIXTwoMath-Regular.ttf
       - name: Keep the verified tarball for the release
         run: |

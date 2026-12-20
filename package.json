@@ -1,6 +1,6 @@
 {
   "name": "logifos",
-  "version": "0.1.29",
+  "version": "0.1.30",
   "description": "TypeScript/WASM runtime for the logifos math formula renderer",
   "license": "MIT",
   "type": "module",
@@ -17,8 +17,8 @@
     "typecheck": "tsc --project tsconfig.json --noEmit"
   },
   "devDependencies": {
-    "typescript": "^5.6.0",
-    "@types/node": "^22.0.0"
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
   },
   "types": "./dist/index.d.ts",
   "exports": {
@@ -45,6 +45,7 @@
   },
   "files": [
     "dist",
+    "vendor/logifos-wasm",
     "LICENSE.txt",
     "README.md"
   ],

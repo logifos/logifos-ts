@@ -16,6 +16,11 @@ export async function runtimeCases(api, browserApi, artifactDirectory, scratch) 
     instance = await pending;
     assert.ok(instance instanceof Runtime);
   });
+  await test("installed Node entry defaults to the bundled verified artifact", async () => {
+    const bundled = await initialize();
+    assert.ok(bundled instanceof Runtime);
+    assert.deepEqual(await bundled.negotiate(), await instance.negotiate());
+  });
   // The loader has already authenticated these files before this comparison.
   const direct = createRequire(import.meta.url)(join(artifactDirectory, "nodejs/index.js"));
   const encoder = new TextEncoder();
