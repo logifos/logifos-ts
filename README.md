@@ -1,8 +1,9 @@
 # logifos-ts
 
 TypeScript transport for the shared Logifos Rust core, compiled to WASM. This
-ES module package supports Node.js 22+ and a separate browser entry. It does not
-contain a layout engine, bundled fonts, generated WASM, or a rendering fallback.
+ES module package supports Node.js 22+ and a separate browser entry. It ships
+the verified, receipt-pinned WASM artifact built from the pinned engine
+revision, with no layout engine, bundled fonts, or rendering fallback.
 `negotiate`, `parse` and `render` are the implemented operations: `parse` returns
 the Formula wire model, `render` returns an SVG document with a supplied math
 font. The core's typed refusals are preserved; there are no metrics and no PNG
@@ -14,16 +15,18 @@ output.
 npm install logifos
 ```
 
-The package is published under the unscoped name `logifos`.
+The package is published under the unscoped name `logifos`. It carries the
+precompiled WASM transport artifact at `vendor/logifos-wasm/`; installing and
+running it needs no Rust toolchain.
 
 ## Node
 
-Supply the root of an externally built WASM transport artifact:
+`initialize()` loads the verified artifact bundled in the package:
 
 ```ts
 import { initialize, LogifosError } from "logifos";
 
-const runtime = await initialize({ artifactDirectory: "./wasm-transport" });
+const runtime = await initialize();
 const capabilities = await runtime.negotiate();
 console.log(capabilities.implemented_operations); // ["negotiate", "parse", "render"]
 
@@ -34,9 +37,11 @@ const rendered = await runtime.render(model, formula_contract, {
 console.log(rendered.svg.startsWith("<svg")); // true
 ```
 
-`logifos/node` explicitly selects the same Node loader. Initialization always
-returns a promise and creates a new instance. Artifact locations are explicit;
-there is no directory search, download, or alternate engine.
+`initialize({ artifactDirectory })` names another copy of the same verified
+artifact instead (the receipt is checked either way). `logifos/node` explicitly
+selects the same Node loader. Initialization always returns a promise and
+creates a new instance. There is no directory search, download, or alternate
+engine.
 
 ## Browser
 
@@ -51,7 +56,8 @@ const capabilities = await runtime.negotiate();
 
 The root export also selects the browser entry when the resolver supports the
 `browser` condition. Browser modules have no filesystem or Node imports. Serve
-the artifact's `receipt.json` and complete `web/` directory over HTTP(S), with
+the artifact's `receipt.json` and complete `web/` directory over HTTP(S) (the
+same directory the package ships at `vendor/logifos-wasm/`), with
 CORS permissions when needed. Initialization accepts an optional `fetch`
 function. It verifies fetched bytes, imports the verified JavaScript through
 `data:` module URLs, and passes verified WASM bytes to bindgen's asynchronous
@@ -139,7 +145,7 @@ either. In Node, `loadConfig(path)` reads the file:
 
 ```ts
 import { initialize, loadConfig } from "logifos";
-const runtime = await initialize({ artifactDirectory });
+const runtime = await initialize();
 const { svg } = await runtime.render(model, formulaContract, resolveConfig(undefined, await loadConfig("design.json")));
 ```
 
@@ -172,9 +178,12 @@ contains `index.js`, `index.d.ts`, `logifos.js`, `logifos.d.ts`,
 Node executes verified in-memory snapshots so glue cannot reopen changed files.
 The browser imports snapshots and supplies the matching bytes directly.
 
-Artifacts stay external: this repository's package ships compiled wrapper
-JavaScript/declarations and its license/README only. No generated WASM or glue
-is committed or packed. Publication is the `publish.yml` workflow: npm trusted
+The package vendors the verified artifact at `vendor/logifos-wasm/`: the exact
+`receipt.json`, `nodejs/` and `web/` that the engine's WASM workflow built from
+the pinned core revision. The package gate rebuilds that artifact from the
+pinned revision, requires its receipt to match `receiptSha256`, and packs the
+verified directory into the tarball; generated WASM and glue are never committed
+to the repository. Publication is the `publish.yml` workflow: npm trusted
 publishing with provenance, gated on the installed-package checks. An artifact
 update requires rebuilding from the intended inputs, checking the supplier receipt,
 updating `src/pin.ts`, and rerunning installed-package checks.
@@ -186,7 +195,9 @@ npm ci
 npm run build
 npm run typecheck
 npm test
-LOGIFOS_WASM_ARTIFACT=./wasm-transport npm run test:package
+# the package smoke packs vendor/logifos-wasm, as the package gate does:
+# place the verified artifact there first (cp -R <artifact> vendor/logifos-wasm)
+npm run test:package
 ```
 
 The focused unit checks cover refusal mapping, invalid responses, traps,
