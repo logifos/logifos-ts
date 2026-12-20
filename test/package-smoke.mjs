@@ -52,7 +52,9 @@ const capabilities: Capabilities = await runtime.negotiate();
 const contract: ContractIdentity = { origin: "example", revision: "0".repeat(40), schema_path: "formula.json", sha256: "0".repeat(64) };
 const parsed: Promise<ParsedFormula> = runtime.parse("<math><mi>x</mi></math>");
 const rendered: Promise<SvgResult> = runtime.render({}, contract, { fonts: [{ id: "Example", bytes: new Uint8Array([1]) }] });
+const fromSource: Promise<SvgResult> = runtime.renderMathml("<math><mi>x</mi></math>");
 void rendered;
+void fromSource;
 void parsed;
 void capabilities;
 void LogifosError;
@@ -65,6 +67,8 @@ void initialize({ artifactDirectory: 42 });
 runtime.negotiate({ fonts: [{ id: "Example", bytes: "abc" }] });
 // @ts-expect-error no PDF output
 runtime.render({}, contract, {}, "pdf");
+// @ts-expect-error renderMathml takes the MathML source as a string
+void runtime.renderMathml(42);
 // @ts-expect-error the pinned contract is never null
 capabilities.formula_contract = null;
 // @ts-expect-error a render returns the document only, no metrics

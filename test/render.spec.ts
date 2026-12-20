@@ -80,6 +80,22 @@ describe("response handling", () => {
     assert.deepEqual(await runtime(success({ svg: "<svg/>" })).render({ class: "Math::Formula" }, foreign), { svg: "<svg/>" });
     assert.deepEqual(await runtime(success({ kind: "capabilities" })).negotiate(), { kind: "capabilities" });
   });
+  it("renderMathml parses the source and renders under the parsed contract", async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const instance = new Runtime({ request_json: bytes => {
+      const request = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+      sent.push(request);
+      return encode(request.op === "parse"
+        ? success({ model: { class: "Math::Formula" }, formula_contract: foreign })
+        : success({ svg: "<svg/>" }));
+    }, max_request_bytes: () => 262144 });
+    assert.deepEqual(await instance.renderMathml("<math><mi>x</mi></math>", { color: "#123456" }),
+      { svg: "<svg/>" });
+    assert.deepEqual(sent.map(request => request.op), ["parse", "render"]);
+    assert.deepEqual(sent[1].formula, { class: "Math::Formula" });
+    assert.deepEqual(sent[1].formula_contract, foreign);
+    assert.deepEqual(sent[1].options, { color: "#123456" });
+  });
   it("snapshots font subarrays, formulas and options before hashing", async () => {
     let actual: unknown;
     const instance = new Runtime({ request_json: bytes => {

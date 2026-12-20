@@ -101,4 +101,10 @@ export class Runtime {
     options?: Options, output: "svg" | "png" = "svg"): Promise<SvgResult> {
     return await this.request({ op: "render", formula, formula_contract: formulaContract, options, output }) as SvgResult;
   }
+
+  /** Parse a MathML document and render it under the contract the parse returned. */
+  async renderMathml(source: string, options?: Options): Promise<SvgResult> {
+    const parsed = await this.parse(source, options);
+    return await this.render(parsed.model, parsed.formula_contract, options);
+  }
 }
