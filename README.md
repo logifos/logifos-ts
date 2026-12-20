@@ -37,6 +37,15 @@ const rendered = await runtime.render(model, formula_contract, {
 console.log(rendered.svg.startsWith("<svg")); // true
 ```
 
+`runtime.renderMathml(source, options)` parses a MathML document and renders it
+under the contract the parse returned — the same pair in one call:
+
+```ts
+const { svg } = await runtime.renderMathml("<math><mi>α</mi></math>", {
+  fonts: [{ id: "Grading", bytes: fontBytes }], fallback_order: ["Grading"],
+});
+```
+
 `initialize({ artifactDirectory })` names another copy of the same verified
 artifact instead (the receipt is checked either way). `logifos/node` explicitly
 selects the same Node loader. Initialization always returns a promise and
