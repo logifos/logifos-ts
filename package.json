@@ -1,6 +1,6 @@
 {
   "name": "logifos",
-  "version": "0.1.31",
+  "version": "0.1.32",
   "description": "TypeScript/WASM runtime for the logifos math formula renderer",
   "license": "MIT",
   "type": "module",

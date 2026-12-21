@@ -108,9 +108,9 @@ stopping the page.
 
 ```html
 <script type="module">
-  import { typeset } from "https://cdn.jsdelivr.net/npm/logifos@0.1.31/dist/auto.js";
+  import { typeset } from "https://cdn.jsdelivr.net/npm/logifos@0.1.32/dist/auto.js";
   const report = await typeset({
-    artifactUrl: "https://cdn.jsdelivr.net/npm/logifos@0.1.31/vendor/logifos-wasm/",
+    artifactUrl: "https://cdn.jsdelivr.net/npm/logifos@0.1.32/vendor/logifos-wasm/",
     font: { url: "/fonts/STIXTwoMath-Regular.ttf" },
     options: { design: { version: 1, alt_text: "speech" } },
   });
@@ -125,7 +125,7 @@ any imports:
 
 ```html
 <script type="module">
-  import { initialize, typeset } from "https://cdn.jsdelivr.net/npm/logifos@0.1.31/dist/logifos.js";
+  import { initialize, typeset } from "https://cdn.jsdelivr.net/npm/logifos@0.1.32/dist/logifos.js";
 </script>
 ```
 
