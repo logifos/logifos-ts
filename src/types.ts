@@ -73,7 +73,8 @@ export interface Design {
   typography?: { axis_height_em?: number };
   script_scale_percent?: number;
   script_script_scale_percent?: number;
-  spacing?: { scale?: number; thin_mu?: number; medium_mu?: number; thick_mu?: number };
+  /** `profile: "iso-80000"` applies the ISO 80000 thin binary and relational spacing. */
+  spacing?: { profile?: "iso-80000"; scale?: number; thin_mu?: number; medium_mu?: number; thick_mu?: number };
   structures?: DesignStructures;
   canvas?: { padding_px?: number; background?: string | null };
   alt_text?: "none" | "mathml" | "latex";
