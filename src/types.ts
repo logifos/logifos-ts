@@ -7,7 +7,7 @@ export interface ContractIdentity {
 
 export type LimitName = "request_bytes" | "json_depth" | "source_bytes" |
   "tree_nodes" | "tree_depth" | "font_count" | "font_bytes" |
-  "total_font_bytes" | "response_bytes" | "glyphs";
+  "total_font_bytes" | "response_bytes" | "glyphs" | "batch_items";
 
 export interface FontResource {
   id: string;
@@ -77,7 +77,8 @@ export interface Design {
   spacing?: { profile?: "iso-80000"; scale?: number; thin_mu?: number; medium_mu?: number; thick_mu?: number };
   structures?: DesignStructures;
   canvas?: { padding_px?: number; background?: string | null };
-  alt_text?: "none" | "mathml" | "latex";
+  /** `speech` narrates the formula from the typed model (rs#236). */
+  alt_text?: "none" | "mathml" | "latex" | "speech";
 }
 
 export interface Options {
@@ -90,15 +91,25 @@ export interface Options {
   design?: Design;
 }
 
+/** The source notations the core's `parse` accepts. */
+export type Notation = "mathml" | "latex";
+
+/** One batch item: a parse or render envelope without versions or options. */
+export type BatchItem =
+  | { op: "parse"; format: Notation; source: string }
+  | { op: "render"; formula: Record<string, unknown>;
+      formula_contract: ContractIdentity; output: "svg" | "png" };
+
 export type Operation =
   | { op: "negotiate" }
-  | { op: "parse"; format: "mathml"; source: string }
+  | { op: "parse"; format: Notation; source: string }
   | { op: "transform"; format: "mathml";
       direction: "syntax_to_formula" | "formula_to_syntax";
       input: Record<string, unknown>; input_contract: ContractIdentity;
       output_contract: ContractIdentity }
   | { op: "render"; formula: Record<string, unknown>;
-      formula_contract: ContractIdentity; output: "svg" | "png" };
+      formula_contract: ContractIdentity; output: "svg" | "png" }
+  | { op: "batch"; items: BatchItem[] };
 
 export type Request = Operation & { options?: Options };
 
@@ -107,7 +118,7 @@ export interface Capabilities {
   abi_versions: number[];
   schema_versions: number[];
   /** The only operations the core will not refuse as unimplemented. */
-  implemented_operations: ("negotiate" | "parse" | "render")[];
+  implemented_operations: ("negotiate" | "parse" | "render" | "batch")[];
   outputs: "svg"[];
   /** The one Formula contract `render` accepts, as `parse` encoded against it. */
   formula_contract: ContractIdentity;
@@ -126,7 +137,23 @@ export interface SvgResult {
   svg: string;
 }
 
-export type Result = Capabilities | ParsedFormula | SvgResult;
+/** One batch item's outcome: the op's result, or its typed refusal. */
+export interface BatchItemSuccess {
+  ok: true;
+  result: ParsedFormula | SvgResult;
+}
+export interface BatchItemFailure {
+  ok: false;
+  error: ErrorDetails;
+}
+export type BatchItemResult = BatchItemSuccess | BatchItemFailure;
+
+/** What `batch` returns: one outcome per request item, in request order. */
+export interface BatchResult {
+  items: BatchItemResult[];
+}
+
+export type Result = Capabilities | ParsedFormula | SvgResult | BatchResult;
 
 /** The codes the core emits; a reply carrying another code is a protocol failure. */
 export const errorCodes = [

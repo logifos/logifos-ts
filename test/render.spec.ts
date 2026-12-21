@@ -112,6 +112,108 @@ describe("response handling", () => {
   });
 });
 
+describe("latex notation, batch and renderMany", () => {
+  it("parseLatex sends format latex and renderLatex parses then renders", async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const instance = new Runtime({ request_json: bytes => {
+      const request = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+      sent.push(request);
+      return encode(request.op === "parse"
+        ? success({ model: { class: "Math::Formula" }, formula_contract: foreign })
+        : success({ svg: "<svg/>" }));
+    }, max_request_bytes: () => 262144 });
+    assert.deepEqual(await instance.parseLatex("x + 1"),
+      { model: { class: "Math::Formula" }, formula_contract: foreign });
+    assert.equal(sent[0].format, "latex");
+    assert.equal(sent[0].source, "x + 1");
+    assert.deepEqual(await instance.renderLatex("x + 1", { color: "#123456" }), { svg: "<svg/>" });
+    assert.deepEqual(sent.map(request => request.op), ["parse", "parse", "render"]);
+    assert.equal(sent[1].format, "latex");
+    // The parse half carries limits only: fonts and render options stay with render.
+    assert.equal(sent[1].options, undefined);
+    assert.deepEqual(sent[2].options, { color: "#123456" });
+  });
+  it("batch sends the items under one options block and returns the item outcomes", async () => {
+    let sent: Record<string, unknown> | undefined;
+    const items = [
+      { ok: true, result: { model: { class: "Math::Formula" }, formula_contract: foreign } },
+      { ok: false, error: { code: "INVALID_SOURCE", message: "parse failed", path: "/source", stage: "contract" } },
+    ];
+    const instance = new Runtime({ request_json: bytes => {
+      sent = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+      return encode(success({ items }));
+    }, max_request_bytes: () => 262144 });
+    const result = await instance.batch([
+      { op: "parse", format: "mathml", source: "<math/>" },
+      { op: "parse", format: "latex", source: "\\frac{a}{" },
+    ], { limits: { batch_items: 4 } });
+    assert.deepEqual(result, { items });
+    assert.equal(sent?.op, "batch");
+    assert.deepEqual(sent?.items, [
+      { op: "parse", format: "mathml", source: "<math/>" },
+      { op: "parse", format: "latex", source: "\\frac{a}{" },
+    ]);
+    assert.deepEqual(sent?.options, { limits: { batch_items: 4 } });
+  });
+  it("rejects malformed batch results", async () => {
+    for (const result of [
+      {},
+      { items: [{ ok: true }] },
+      { items: [{ ok: false, error: { code: "INVENTED", message: "x", path: "", stage: "contract" } }] },
+      { items: [{ ok: false, error: { code: "INVALID_REQUEST", message: "", path: "", stage: "contract" } }] },
+      { items: [{ ok: "yes", result: { svg: "<svg/>" } }] },
+    ]) {
+      await assert.rejects(
+        runtime(success(result)).batch([{ op: "parse", format: "mathml", source: "<math/>" }]), invalid);
+    }
+  });
+  it("renderMany runs a batch parse then a batch render and keeps source order", async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const instance = new Runtime({ request_json: bytes => {
+      const request = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+      sent.push(request);
+      const items = request.items as Array<Record<string, unknown>>;
+      if (items[0].op === "parse") {
+        const parsedItems = (items as Array<{ source: string }>).map((item, index) => item.source === "<math>"
+          ? { ok: false, error: { code: "INVALID_SOURCE", message: "parse failed", path: "/source", stage: "contract" } }
+          : { ok: true, result: { model: { class: "Math::Formula", index }, formula_contract: foreign } });
+        return encode(success({ items: parsedItems }));
+      }
+      const renderedItems = (items as Array<{ formula: { index: number } }>)
+        .map(item => ({ ok: true, result: { svg: `<svg data-i="${item.formula.index}"/>` } }));
+      return encode(success({ items: renderedItems }));
+    }, max_request_bytes: () => 262144 });
+    const outcomes = await instance.renderMany(
+      ["<math><mi>a</mi></math>", "<math>", "<math><mi>b</mi></math>"],
+      { fonts: [{ id: "F", bytes: new Uint8Array([1]) }], fallback_order: ["F"], color: "#000000" });
+    assert.deepEqual(sent.map(request => request.op), ["batch", "batch"]);
+    // The parse half carries limits only; the render half carries the options.
+    assert.equal(sent[0].options, undefined);
+    assert.equal((sent[1].options as Record<string, unknown>).color, "#000000");
+    assert.deepEqual(outcomes.map(outcome => outcome.ok), [true, false, true]);
+    assert.deepEqual(outcomes[0], { ok: true, result: { svg: '<svg data-i="0"/>' } });
+    assert.deepEqual(outcomes[2], { ok: true, result: { svg: '<svg data-i="2"/>' } });
+  });
+  it("renderMany falls back per source when a chunk refuses a resource limit", async () => {
+    const instance = new Runtime({ request_json: bytes => {
+      const request = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+      const items = request.items as Array<Record<string, unknown>>;
+      if (items.length > 1) {
+        return encode({ abi_version: 1, schema_version: 1, ok: false,
+          error: { code: "RESOURCE_LIMIT", message: "response limit", path: "", stage: "contract" } });
+      }
+      if (items[0].op === "parse") {
+        return encode(success({ items: [items[0].source === "<math>"
+          ? { ok: false, error: { code: "INVALID_SOURCE", message: "parse failed", path: "/source", stage: "contract" } }
+          : { ok: true, result: { model: { class: "Math::Formula" }, formula_contract: foreign } }] }));
+      }
+      return encode(success({ items: [{ ok: true, result: { svg: "<svg/>" } }] }));
+    }, max_request_bytes: () => 262144 });
+    const outcomes = await instance.renderMany(["<math><mi>a</mi></math>", "<math>", "<math><mi>b</mi></math>"]);
+    assert.deepEqual(outcomes.map(outcome => outcome.ok), [true, false, true]);
+  });
+});
+
 describe("artifact failures", () => {
   it("rejects an untrusted receipt before reading executable files", async () => {
     const reads: string[] = [];

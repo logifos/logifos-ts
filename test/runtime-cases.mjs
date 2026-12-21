@@ -54,7 +54,7 @@ export async function runtimeCases(api, browserApi, artifactDirectory, scratch) 
   await test("negotiation matches the core and names the implemented operations", async () => {
     const result = await instance.negotiate();
     assert.deepEqual(result, core(wire(envelope({ op: "negotiate" }))).result);
-    assert.deepEqual(result.implemented_operations, ["negotiate", "parse", "render"]);
+    assert.deepEqual(result.implemented_operations, ["negotiate", "parse", "render", "batch"]);
     assert.deepEqual(result.outputs, ["svg"]);
     assert.equal(result.syntax_contract, null);
     assert.match(result.formula_contract.revision, /^[0-9a-f]{40}$/);
@@ -169,6 +169,38 @@ export async function runtimeCases(api, browserApi, artifactDirectory, scratch) 
     }
     // The browser replay compares its own results with these.
     await writeFile(join(scratch, "corpus-node.json"), JSON.stringify(replayed));
+  });
+  await test("latex parses through the core's latex format", async () => {
+    const latex = await instance.parseLatex("x + 1");
+    assert.deepEqual(latex, core(wire(envelope({ op: "parse", format: "latex", source: "x + 1" }))).result);
+    await compareRefusal(instance.parseLatex("\\frac{a}{"),
+      { op: "parse", format: "latex", source: "\\frac{a}{" }, "INVALID_SOURCE");
+    if (grading) {
+      const rendered = await instance.renderLatex("x + 1", gradingOptions);
+      assert.match(rendered.svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+    }
+  });
+  await test("batch runs parse and render items with per-item outcomes", async () => {
+    const items = [
+      { op: "parse", format: "mathml", source: "<math/>" },
+      { op: "parse", format: "latex", source: "\\frac{a}{" },
+      { op: "render", formula: {}, formula_contract: pinned, output: "svg" },
+    ];
+    const expectedResult = core(wire(envelope({ op: "batch", items })));
+    assert.equal(expectedResult.ok, true);
+    assert.equal(expectedResult.result.items[0].ok, true);
+    assert.equal(expectedResult.result.items[1].error.code, "INVALID_SOURCE");
+    assert.deepEqual(await instance.batch(items), expectedResult.result);
+    await compareRefusal(instance.batch(items, { limits: { batch_items: 1 } }),
+      { op: "batch", items, options: { limits: { batch_items: 1 } } }, "RESOURCE_LIMIT");
+  });
+  await test("renderMany batches sources in order and reports refusals per item", { skip: !grading && "set LOGIFOS_TEST_FONT to a math font file" }, async () => {
+    const outcomes = await instance.renderMany(
+      ["<math><mi>x</mi><mo>+</mo><mn>1</mn></math>", "<math>", "<math><mi>y</mi></math>"], gradingOptions);
+    assert.deepEqual(outcomes.map(outcome => outcome.ok), [true, false, true]);
+    assert.match(outcomes[0].result.svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+    assert.equal(outcomes[1].error.code, "INVALID_SOURCE");
+    assert.equal(outcomes[1].error.path, "/source");
   });
   await test("web entry initializes verified modules from fetched bytes in Node", async () => {
     const fetchArtifact = async url => new Response(await readFile(join(artifactDirectory, new URL(url).pathname.slice(1))));
