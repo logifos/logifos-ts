@@ -119,4 +119,3 @@ writeFileSync(join(dist, "logifos.d.ts"),
   `export { initialize } from "./browser.js";\n` +
   `export { typeset } from "./auto.js";\n` +
   `export type { TypesetFont, TypesetOptions, TypesetRefusal, TypesetReport } from "./auto.js";\n`);
-console.log(`built dist/logifos.js (${list.join(", ")})`);
