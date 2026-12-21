@@ -76,7 +76,7 @@ describe("the full design surface", () => {
       script_scale_percent: 70,
       script_script_scale_percent: 50,
       math_constants: { fraction_rule_thickness: 0.08 },
-      spacing: { scale: 1.2, thin_mu: 3, medium_mu: 4, thick_mu: 5 },
+      spacing: { profile: "iso-80000", scale: 1.2, thin_mu: 3, medium_mu: 4, thick_mu: 5 },
       structures: {
         big_operator: { inline_limits: true },
         fraction: { bar: false, denominator_alignment: "left" },
