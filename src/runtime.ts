@@ -2,7 +2,8 @@ import { LogifosError, RuntimeError } from "./errors.js";
 import { base64, decodeUtf8, sha256 } from "./integrity.js";
 import { errorCodes, errorStages } from "./types.js";
 import type {
-  Capabilities, ContractIdentity, ErrorDetails, Options, ParsedFormula, Request, Result, SvgResult,
+  BatchItem, BatchItemResult, BatchResult, Capabilities, ContractIdentity, ErrorDetails,
+  Notation, Options, ParsedFormula, Request, Result, SvgResult,
 } from "./types.js";
 
 export interface Transport {
@@ -20,8 +21,33 @@ const parsed = (value: unknown): value is ParsedFormula =>
   object(value) && object(value.model) && object(value.formula_contract);
 const svg = (value: unknown): value is SvgResult =>
   object(value) && typeof value.svg === "string";
+const details = (value: unknown): value is ErrorDetails =>
+  object(value) &&
+  errorCodes.includes(value.code as ErrorDetails["code"]) &&
+  errorStages.includes(value.stage as ErrorDetails["stage"]) &&
+  typeof value.message === "string" && value.message.length > 0 &&
+  typeof value.path === "string";
+const batchItem = (value: unknown): value is BatchItemResult =>
+  object(value) && (value.ok === true
+    ? object(value.result) && (parsed(value.result) || svg(value.result))
+    : value.ok === false && details(value.error));
+const batchResult = (value: unknown): value is BatchResult =>
+  object(value) && Array.isArray(value.items) && value.items.every(batchItem);
 const result = (value: unknown): value is Result =>
-  capabilities(value) || parsed(value) || svg(value);
+  capabilities(value) || parsed(value) || svg(value) || batchResult(value);
+
+/** A composite call's parse half reads only the limits: fonts, design and
+ * the scalar render options have no effect on parse and would pay their
+ * validation on both halves. */
+const parseOptions = (options?: Options): Options | undefined =>
+  options?.limits ? { limits: options.limits } : undefined;
+
+const detailsOf = (error: LogifosError): ErrorDetails =>
+  ({ code: error.code, message: error.message, path: error.path, stage: error.stage });
+
+/** renderMany chunk size: page-sized batches that stay well inside the
+ * response ceiling; a chunk refused a resource limit falls back per source. */
+const RENDER_MANY_CHUNK = 64;
 
 /** One initialized instance. Ordinary core refusals do not invalidate it. */
 export class Runtime {
@@ -52,10 +78,7 @@ export class Runtime {
     }
     if (envelope.ok === false && object(envelope.error)) {
       const error = envelope.error;
-      if (errorCodes.includes(error.code as ErrorDetails["code"]) &&
-          errorStages.includes(error.stage as ErrorDetails["stage"]) &&
-          typeof error.message === "string" && error.message.length > 0 &&
-          typeof error.path === "string") {
+      if (details(error)) {
         throw new LogifosError(error as unknown as ErrorDetails);
       }
     } else if (envelope.ok === true && result(envelope.result)) {
@@ -81,7 +104,8 @@ export class Runtime {
     const accepted =
       (operation.op === "negotiate" && capabilities(reply)) ||
       (operation.op === "parse" && parsed(reply)) ||
-      (operation.op === "render" && svg(reply));
+      (operation.op === "render" && svg(reply)) ||
+      (operation.op === "batch" && batchResult(reply));
     if (!accepted) {
       throw new RuntimeError("INVALID_RESPONSE", `${operation.op} returned an unexpected result`);
     }
@@ -97,6 +121,11 @@ export class Runtime {
     return await this.request({ op: "parse", format: "mathml", source, options }) as ParsedFormula;
   }
 
+  /** Parse a LaTeX document into the Formula wire model, under the pinned contract. */
+  async parseLatex(source: string, options?: Options): Promise<ParsedFormula> {
+    return await this.request({ op: "parse", format: "latex", source, options }) as ParsedFormula;
+  }
+
   async render(formula: Record<string, unknown>, formulaContract: ContractIdentity,
     options?: Options, output: "svg" | "png" = "svg"): Promise<SvgResult> {
     return await this.request({ op: "render", formula, formula_contract: formulaContract, options, output }) as SvgResult;
@@ -104,7 +133,72 @@ export class Runtime {
 
   /** Parse a MathML document and render it under the contract the parse returned. */
   async renderMathml(source: string, options?: Options): Promise<SvgResult> {
-    const parsed = await this.parse(source, options);
+    const parsed = await this.request({ op: "parse", format: "mathml", source, options: parseOptions(options) }) as ParsedFormula;
     return await this.render(parsed.model, parsed.formula_contract, options);
+  }
+
+  /** Parse a LaTeX document and render it under the contract the parse returned. */
+  async renderLatex(source: string, options?: Options): Promise<SvgResult> {
+    const parsed = await this.request({ op: "parse", format: "latex", source, options: parseOptions(options) }) as ParsedFormula;
+    return await this.render(parsed.model, parsed.formula_contract, options);
+  }
+
+  /** Run many parse/render items in one request: the shared options (fonts
+   * included) are validated once; each item answers with its result or its
+   * typed refusal. */
+  async batch(items: readonly BatchItem[], options?: Options): Promise<BatchResult> {
+    return await this.request({ op: "batch", items: [...items], options }) as BatchResult;
+  }
+
+  /** Parse and render many sources in page-sized batches, in source order:
+   * a batch parse (limits only — parse reads no fonts) and a batch render
+   * with the shared options and font set. Per-item outcomes: the rendered
+   * SVG or the typed refusal of that item; a refused item never stops the
+   * others. A chunk whose whole request refuses a resource limit is retried
+   * per source. */
+  async renderMany(sources: readonly string[], options?: Options, format: Notation = "mathml"): Promise<BatchItemResult[]> {
+    const outcomes: BatchItemResult[] = [];
+    for (let start = 0; start < sources.length; start += RENDER_MANY_CHUNK) {
+      const chunk = sources.slice(start, start + RENDER_MANY_CHUNK);
+      let results: BatchItemResult[];
+      try {
+        results = await this.renderChunk(chunk, options, format);
+      } catch (error) {
+        if (!(error instanceof LogifosError) || error.code !== "RESOURCE_LIMIT") throw error;
+        results = [];
+        for (const source of chunk) {
+          try {
+            results.push((await this.renderChunk([source], options, format))[0]);
+          } catch (itemError) {
+            if (!(itemError instanceof LogifosError)) throw itemError;
+            results.push({ ok: false, error: detailsOf(itemError) });
+          }
+        }
+      }
+      outcomes.push(...results);
+    }
+    return outcomes;
+  }
+
+  private async renderChunk(sources: readonly string[], options: Options | undefined, format: Notation): Promise<BatchItemResult[]> {
+    const outcomes: Array<BatchItemResult | undefined> = new Array(sources.length);
+    const parsed = await this.batch(
+      sources.map(source => ({ op: "parse" as const, format, source })), parseOptions(options));
+    const renderIndexes: number[] = [];
+    const renderItems: BatchItem[] = [];
+    parsed.items.forEach((item, index) => {
+      if (!item.ok) { outcomes[index] = item; return; }
+      if (!("model" in item.result)) {
+        throw new RuntimeError("INVALID_RESPONSE", "A parse item did not return a formula");
+      }
+      renderIndexes.push(index);
+      renderItems.push({ op: "render", formula: item.result.model,
+        formula_contract: item.result.formula_contract, output: "svg" });
+    });
+    if (renderItems.length > 0) {
+      const rendered = await this.batch(renderItems, options);
+      rendered.items.forEach((item, position) => { outcomes[renderIndexes[position]] = item; });
+    }
+    return outcomes as BatchItemResult[];
   }
 }

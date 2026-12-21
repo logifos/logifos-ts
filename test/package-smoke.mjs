@@ -20,11 +20,12 @@ const npm = (args, cwd) => execFileSync(npmCommand, [...npmPrefix, ...args], {
   cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"],
 });
 const [pack] = JSON.parse(npm(["pack", "--json", "--pack-destination", scratch], repo));
-const modules = ["browser", "config", "errors", "index", "integrity", "node", "pin", "public", "runtime", "types"];
+const modules = ["auto", "browser", "config", "errors", "index", "integrity", "node", "pin", "public", "runtime", "types"];
 const artifactTargets = ["nodejs", "web"];
 const artifactFiles = ["LICENSE.txt", "THIRD-PARTY-LICENSES.txt", "index.d.ts", "index.js",
   "logifos.d.ts", "logifos.js", "logifos_bg.wasm", "logifos_bg.wasm.d.ts", "package.json"];
 const expected = ["LICENSE.txt", "README.md", "package.json",
+  "dist/logifos.js", "dist/logifos.d.ts",
   ...modules.flatMap(name => [`dist/${name}.js`, `dist/${name}.d.ts`]),
   "vendor/logifos-wasm/receipt.json",
   ...artifactTargets.flatMap(target => artifactFiles.map(name => `vendor/logifos-wasm/${target}/${name}`))];
@@ -47,14 +48,27 @@ execFileSync(process.execPath, ["--test", join(consumer, "check.mjs")], { cwd: c
 writeFileSync(join(consumer, "check.mts"), `
 import { initialize, LogifosError, type Capabilities, type ParsedFormula, type SvgResult, type ContractIdentity } from "logifos";
 import { initialize as browserInitialize } from "logifos/browser";
+import { typeset } from "logifos/auto";
 const runtime = await initialize({ artifactDirectory: "./artifact" });
 const capabilities: Capabilities = await runtime.negotiate();
 const contract: ContractIdentity = { origin: "example", revision: "0".repeat(40), schema_path: "formula.json", sha256: "0".repeat(64) };
 const parsed: Promise<ParsedFormula> = runtime.parse("<math><mi>x</mi></math>");
 const rendered: Promise<SvgResult> = runtime.render({}, contract, { fonts: [{ id: "Example", bytes: new Uint8Array([1]) }] });
 const fromSource: Promise<SvgResult> = runtime.renderMathml("<math><mi>x</mi></math>");
+const fromLatex: Promise<ParsedFormula> = runtime.parseLatex("x + 1");
+const renderedLatex: Promise<SvgResult> = runtime.renderLatex("x + 1");
+const outcomes = runtime.renderMany(["<math/>"], { fonts: [{ id: "Example", bytes: new Uint8Array([1]) }] });
+void typeset({ runtime, font: { bytes: new Uint8Array([1]) } });
+void typeset({ artifactUrl: "https://example.invalid/wasm/", font: { url: "https://example.invalid/font.ttf" }, mode: "annotate" });
+// @ts-expect-error parseLatex takes the LaTeX source as a string
+void runtime.parseLatex(42);
+// @ts-expect-error a batch item is a parse or render envelope
+void runtime.batch([{ op: "negotiate" }]);
 void rendered;
 void fromSource;
+void fromLatex;
+void renderedLatex;
+void outcomes;
 void parsed;
 void capabilities;
 void LogifosError;
@@ -76,7 +90,9 @@ rendered.then(value => value.metrics);
 `);
 writeFileSync(join(consumer, "browser.mts"), `
 import { initialize } from "logifos";
+import { typeset } from "logifos/auto";
 void initialize({ artifactUrl: "https://example.invalid/wasm/" });
+void typeset({ artifactUrl: "https://example.invalid/wasm/", font: { url: "https://example.invalid/font.ttf" } });
 // @ts-expect-error browser declarations do not accept filesystem locations
 initialize({ artifactDirectory: "./artifact" });
 `);
@@ -104,6 +120,8 @@ function inspectBrowser(name) {
   }
 }
 inspectBrowser("browser.js");
+inspectBrowser("auto.js");
+inspectBrowser("logifos.js");
 assert.ok(visited.size >= 5);
 assert.ok(!readdirSync(dist).some(name => name.endsWith(".wasm")));
 console.log(`Installed declarations and browser dependency graph passed; ${pack.files.length} package files`);

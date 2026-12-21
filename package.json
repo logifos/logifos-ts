@@ -1,6 +1,6 @@
 {
   "name": "logifos",
-  "version": "0.1.31",
+  "version": "0.1.32",
   "description": "TypeScript/WASM runtime for the logifos math formula renderer",
   "license": "MIT",
   "type": "module",
@@ -10,7 +10,7 @@
   },
   "main": "./dist/index.js",
   "scripts": {
-    "build": "tsc --project tsconfig.build.json",
+    "build": "tsc --project tsconfig.build.json && node scripts/build-standalone.mjs",
     "prepack": "npm run build",
     "test": "tsc --project tsconfig.json && node --test .test-build/test/*.spec.js",
     "test:package": "node test/package-smoke.mjs",
@@ -41,6 +41,11 @@
     "./browser": {
       "types": "./dist/browser.d.ts",
       "import": "./dist/browser.js"
+    },
+    "./auto": {
+      "types": "./dist/auto.d.ts",
+      "import": "./dist/auto.js",
+      "default": "./dist/auto.js"
     }
   },
   "files": [

@@ -4,9 +4,10 @@ TypeScript transport for the shared Logifos Rust core, compiled to WASM. This
 ES module package supports Node.js 22+ and a separate browser entry. It ships
 the verified, receipt-pinned WASM artifact built from the pinned engine
 revision, with no layout engine, bundled fonts, or rendering fallback.
-`negotiate`, `parse` and `render` are the implemented operations: `parse` returns
-the Formula wire model, `render` returns an SVG document with a supplied math
-font. The core's typed refusals are preserved; there are no metrics and no PNG
+`negotiate`, `parse`, `render` and `batch` are the implemented operations:
+`parse` accepts MathML or LaTeX and returns the Formula wire model, `render`
+returns an SVG document with a supplied math font, and `batch` runs many
+parse/render items in one request under one options block. The core's typed refusals are preserved; there are no metrics and no PNG
 output.
 
 ## Installation
@@ -28,7 +29,7 @@ import { initialize, LogifosError } from "logifos";
 
 const runtime = await initialize();
 const capabilities = await runtime.negotiate();
-console.log(capabilities.implemented_operations); // ["negotiate", "parse", "render"]
+console.log(capabilities.implemented_operations); // ["negotiate", "parse", "render", "batch"]
 
 const { model, formula_contract } = await runtime.parse("<math><mi>α</mi></math>");
 const rendered = await runtime.render(model, formula_contract, {
@@ -44,6 +45,28 @@ under the contract the parse returned — the same pair in one call:
 const { svg } = await runtime.renderMathml("<math><mi>α</mi></math>", {
   fonts: [{ id: "Grading", bytes: fontBytes }], fallback_order: ["Grading"],
 });
+```
+
+`runtime.parseLatex(source, options?)` and `runtime.renderLatex(source, options?)`
+read LaTeX: the parse converts through plurimath's facade into the same Formula
+model, and `renderLatex` renders under the contract the parse returned. The
+composite helpers (`renderMathml`, `renderLatex`, `renderMany`) send only the
+limits with their parse half: parse reads no fonts, so the render half carries
+the font set.
+
+`runtime.batch(items, options?)` runs many items in one request: each item is
+a `parse` or `render` envelope without the version fields or options, the
+shared `options` are validated once (fonts included), and each item answers
+`{ ok: true, result }` or `{ ok: false, error }` with the typed refusal the
+single request would return; one refused item never stops the rest.
+`runtime.renderMany(sources, options?, format?)` renders a list of sources
+in page-sized batches and returns one outcome per source, in order.
+
+```ts
+const outcomes = await runtime.renderMany(["<math><mi>x</mi></math>", "<math>"], {
+  fonts: [{ id: "Grading", bytes: fontBytes }], fallback_order: ["Grading"],
+});
+// outcomes[0]: { ok: true, result: { svg } }; outcomes[1]: { ok: false, error: ... }
 ```
 
 `initialize({ artifactDirectory })` names another copy of the same verified
@@ -73,6 +96,43 @@ function. It verifies fetched bytes, imports the verified JavaScript through
 initializer. A content security policy must permit those module URLs and WASM
 compilation. Web Crypto requires a secure context, such as HTTPS or localhost.
 Each initialization has independent bindgen/WASM state.
+
+## Auto-typeset and the single-file browser build
+
+`logifos/auto` typesets a page's `<math>` elements: it scans `root` (default the
+document), serializes each formula as MathML, renders them in batches through
+one shared runtime and caller-supplied font, and replaces (or annotates) each
+element with its SVG. Elements already typeset carry `data-logifos` and are
+skipped on later runs; a refused formula stays in place and is reported without
+stopping the page.
+
+```html
+<script type="module">
+  import { typeset } from "https://cdn.jsdelivr.net/npm/logifos@0.1.32/dist/auto.js";
+  const report = await typeset({
+    artifactUrl: "https://cdn.jsdelivr.net/npm/logifos@0.1.32/vendor/logifos-wasm/",
+    font: { url: "/fonts/STIXTwoMath-Regular.ttf" },
+    options: { design: { version: 1, alt_text: "speech" } },
+  });
+  console.log(report.rendered, report.refused);
+</script>
+```
+
+No bundler is needed: the CDN serves the package's `dist/` modules and they
+import each other relatively. For a single-file ES module the package also
+ships `dist/logifos.js`, which exports the browser entry and `typeset` without
+any imports:
+
+```html
+<script type="module">
+  import { initialize, typeset } from "https://cdn.jsdelivr.net/npm/logifos@0.1.32/dist/logifos.js";
+</script>
+```
+
+An import map serves the same entries under bare specifiers when a page prefers
+them (`"logifos": ".../dist/browser.js"`, `"logifos/auto": ".../dist/auto.js"`).
+The verified WASM artifact rides the npm package at `vendor/logifos-wasm/`
+(`receipt.json`, `nodejs/`, `web/`), served with CORS where needed.
 
 ## Requests and refusals
 

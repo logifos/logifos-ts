@@ -20,7 +20,7 @@ try {
   if (!(pending instanceof Promise)) throw Error("Initialization must be asynchronous");
   const runtime = await pending;
   const capabilities = await runtime.negotiate();
-  if (capabilities.kind !== "capabilities" || capabilities.implemented_operations.join() !== "negotiate,parse,render") throw Error("Unexpected capabilities");
+  if (capabilities.kind !== "capabilities" || capabilities.implemented_operations.join() !== "negotiate,parse,render,batch") throw Error("Unexpected capabilities");
   try { await runtime.parse("<math>"); throw Error("A malformed document must refuse"); }
   catch (error) { if (!(error instanceof LogifosError) || error.code !== "INVALID_SOURCE") throw error; }
   const font = ${font ? 'new Uint8Array(await (await fetch("/font")).arrayBuffer())' : "undefined"};
@@ -28,6 +28,30 @@ try {
     const { model, formula_contract } = await runtime.parse(corpus[0].source);
     const { svg } = await runtime.render(model, formula_contract, { fonts: [{ id: "Browser", bytes: font }], fallback_order: ["Browser"] });
     if (!svg.startsWith("<svg ") || !svg.includes("<path")) throw Error("The browser did not render");
+    const mathNs = "http://www.w3.org/1998/Math/MathML";
+    const auto = await import("/dist/auto.js");
+    const section = document.createElement("section");
+    section.innerHTML = '<p><math><mi>x</mi><mo>+</mo><mn>1</mn></math></p><p><math><mi>y</mi><mo>−</mo><mn>2</mn></math></p>';
+    const bad = document.createElementNS(mathNs, "math");
+    bad.append(document.createElementNS(mathNs, "munknown"));
+    section.append(bad);
+    document.body.append(section);
+    const first = await auto.typeset({ runtime, font: { bytes: font }, root: section });
+    if (first.rendered !== 2 || first.refused.length !== 1 || first.refused[0].code !== "INVALID_SOURCE") throw Error("Unexpected auto-typeset report: " + JSON.stringify({ rendered: first.rendered, refused: first.refused.map(r => r.code) }));
+    if (section.querySelectorAll("svg[data-logifos]").length !== 2) throw Error("Auto-typeset did not insert the SVGs");
+    if (section.querySelectorAll("math").length !== 1) throw Error("Auto-typeset did not leave the refused formula in place");
+    const annotated = document.createElement("div");
+    annotated.innerHTML = '<math><mi>q</mi><mo>=</mo><mn>1</mn></math>';
+    const annotateFirst = await auto.typeset({ runtime, font: { bytes: font }, root: annotated, mode: "annotate" });
+    if (annotateFirst.rendered !== 1 || annotated.querySelectorAll("svg[data-logifos]").length !== 1 || !annotated.querySelector("math[data-logifos]")) throw Error("Annotate mode did not insert the SVG beside the marked formula");
+    const annotateAgain = await auto.typeset({ runtime, font: { bytes: font }, root: annotated, mode: "annotate" });
+    if (annotateAgain.rendered !== 0 || annotateAgain.skipped !== 1) throw Error("Annotated elements must be skipped: " + JSON.stringify({ rendered: annotateAgain.rendered, skipped: annotateAgain.skipped }));
+    const single = await import("/dist/logifos.js");
+    if (typeof single.initialize !== "function" || typeof single.typeset !== "function" || typeof single.Runtime !== "function") throw Error("The standalone build exports differ");
+    const standalone = document.createElement("div");
+    standalone.innerHTML = '<math><mi>z</mi><mo>=</mo><mn>3</mn></math>';
+    const standaloneReport = await single.typeset({ artifactUrl: new URL("/artifact/", location.href), font: { bytes: font }, root: standalone });
+    if (standaloneReport.rendered !== 1) throw Error("The standalone build did not typeset: " + JSON.stringify(standaloneReport.refused));
   }
   report.results = await replay(runtime, { font, documents: corpus });
 } catch (error) { report.error = String(error?.stack ?? error); }
