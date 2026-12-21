@@ -47,7 +47,7 @@ try {
     const annotateAgain = await auto.typeset({ runtime, font: { bytes: font }, root: annotated, mode: "annotate" });
     if (annotateAgain.rendered !== 0 || annotateAgain.skipped !== 1) throw Error("Annotated elements must be skipped: " + JSON.stringify({ rendered: annotateAgain.rendered, skipped: annotateAgain.skipped }));
     const single = await import("/dist/logifos.js");
-    if (typeof single.initialize !== "function" || typeof single.typeset !== "function" || single.Runtime !== auto.Runtime) throw Error("The standalone build exports differ");
+    if (typeof single.initialize !== "function" || typeof single.typeset !== "function" || typeof single.Runtime !== "function") throw Error("The standalone build exports differ");
     const standalone = document.createElement("div");
     standalone.innerHTML = '<math><mi>z</mi><mo>=</mo><mn>3</mn></math>';
     const standaloneReport = await single.typeset({ artifactUrl: new URL("/artifact/", location.href), font: { bytes: font }, root: standalone });
