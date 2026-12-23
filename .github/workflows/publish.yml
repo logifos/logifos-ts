@@ -62,7 +62,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           # No registry-url and no token, as plurimath-ts publishes: a
@@ -71,7 +71,7 @@ jobs:
           # the default.
       - name: Set up npm trusted publishing
         run: npm install --global npm@^11
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: npm-package
           path: ${{ runner.temp }}/package
@@ -92,7 +92,7 @@ jobs:
       # a missing token request, a name already taken).
       - name: Keep npm's debug log when the upload fails
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: npm-publish-debug-log
           path: ~/.npm/_logs
