@@ -20,7 +20,7 @@ jobs:
       CORE_REV: 26817cd279d0482ab22d0b770c5d3b51e30671da
       WASM_CONTRACT_DIR: ${{ github.workspace }}/.ci/contracts/contracts
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -31,14 +31,14 @@ jobs:
       - run: npm run build
       - run: npm test
       - name: Check out pinned WASM core
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: logifos/logifos-rs
           ref: ${{ env.CORE_REV }}
           path: .ci/core
           persist-credentials: false
       - name: Check out pinned wire contracts
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: logifos/logifos-rs
           ref: 26817cd279d0482ab22d0b770c5d3b51e30671da
