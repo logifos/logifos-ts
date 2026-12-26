@@ -74,6 +74,11 @@ jobs:
       - run: npm run test:package -- --browser
         env:
           LOGIFOS_TEST_FONT: ${{ runner.temp }}/STIXTwoMath-Regular.ttf
+      # The cold-start and package-size budgets (test/budget.json): growth is
+      # a red gate after the transport checks, not a discovery.
+      - run: npm run test:budget
+        env:
+          LOGIFOS_TEST_FONT: ${{ runner.temp }}/STIXTwoMath-Regular.ttf
       - name: Keep the verified tarball for the release
         run: |
           mkdir -p "$RUNNER_TEMP/package"

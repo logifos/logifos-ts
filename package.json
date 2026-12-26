@@ -14,6 +14,7 @@
     "prepack": "npm run build",
     "test": "tsc --project tsconfig.json && node --test .test-build/test/*.spec.js",
     "test:package": "node test/package-smoke.mjs",
+    "test:budget": "node test/budget.mjs",
     "typecheck": "tsc --project tsconfig.json --noEmit"
   },
   "devDependencies": {
