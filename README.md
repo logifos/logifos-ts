@@ -257,6 +257,25 @@ publishing with provenance, gated on the installed-package checks. An artifact
 update requires rebuilding from the intended inputs, checking the supplier receipt,
 updating `src/pin.ts`, and rerunning installed-package checks.
 
+## Budgets
+
+The package gate encodes its cold-start and package-size ceilings in
+`test/budget.json` and enforces them with `npm run test:budget` after the
+transport checks:
+
+| Budget | Ceiling | First run (2026-12-26) |
+| --- | ---: | ---: |
+| `cold_start_ms` | 2,000 ms | 249 ms — median of 7 fresh Node processes: import, receipt verification, `initialize()`, first `renderMathml` through STIX Two Math (a second run on the same loaded host read 289 ms) |
+| `tarball_bytes` | 8,000,000 | 7,188,928 |
+| `wasm_bytes` | 25,000,000 | 22,593,868 — one `vendor/logifos-wasm/<target>/logifos_bg.wasm` per target |
+| `dist_js_bytes` | 60,000 | 46,061 — the `dist/*.js` entries |
+
+Cold start is measured inside each fresh Node process from its first import
+to the rendered SVG; Node's own start-up is reported beside it and not
+budgeted, and `LOGIFOS_BUDGET_RUNS` overrides the run count. The ceilings
+are ceilings, not targets: a budget moves only deliberately, in a pull
+request that says why.
+
 ## Local checks
 
 ```sh
@@ -267,6 +286,7 @@ npm test
 # the package smoke packs vendor/logifos-wasm, as the package gate does:
 # place the verified artifact there first (cp -R <artifact> vendor/logifos-wasm)
 npm run test:package
+LOGIFOS_TEST_FONT=/abs/STIXTwoMath-Regular.ttf npm run test:budget
 ```
 
 The focused unit checks cover refusal mapping, invalid responses, traps,
