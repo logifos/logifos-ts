@@ -1,4 +1,5 @@
 import { describe, it } from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { Runtime, RuntimeError, LogifosError } from "../src/public.js";
 import { verifyArtifact, sha256 } from "../src/integrity.js";
@@ -11,6 +12,17 @@ const refusal = { abi_version: 1, schema_version: 1, ok: false,
 const foreign = { origin: "test", revision: "0".repeat(40), schema_path: "formula.json", sha256: "0".repeat(64) };
 const success = (result: unknown) => ({ abi_version: 1, schema_version: 1, ok: true, result });
 const invalid = (error: unknown) => error instanceof RuntimeError && error.code === "INVALID_RESPONSE";
+
+// The wire's render result: the document and its receipt (rs#267).
+const renderResult = (svg: string) => ({
+  svg,
+  receipt: {
+    svg_sha256: createHash("sha256").update(svg, "utf8").digest("hex"),
+    engine_version: "0.1.2",
+    fonts: [{ id: "stix", sha256: "ab".repeat(32), face_index: 0 }],
+    formula_contract: foreign,
+  },
+});
 
 function runtime(reply: unknown): Runtime {
   return new Runtime({ request_json: () => encode(reply), max_request_bytes: () => 262144 });
@@ -57,7 +69,7 @@ describe("response handling", () => {
     });
   }
   it("rejects a result of another operation's shape", async () => {
-    const rendered = runtime(success({ svg: "<svg/>" }));
+    const rendered = runtime(success(renderResult("<svg/>")));
     await assert.rejects(rendered.negotiate(), invalid);
     await assert.rejects(rendered.parse("<math/>"), invalid);
     await assert.rejects(rendered.request({ op: "transform", format: "mathml", direction: "syntax_to_formula",
@@ -77,7 +89,7 @@ describe("response handling", () => {
     }, max_request_bytes: () => 262144 });
     assert.deepEqual(await instance.parse("<math><mi>x</mi></math>"), { model: { class: "Math::Formula" }, formula_contract: foreign });
     assert.deepEqual(sent, { op: "parse", format: "mathml", source: "<math><mi>x</mi></math>", abi_version: 1, schema_version: 1 });
-    assert.deepEqual(await runtime(success({ svg: "<svg/>" })).render({ class: "Math::Formula" }, foreign), { svg: "<svg/>" });
+    assert.deepEqual(await runtime(success(renderResult("<svg/>"))).render({ class: "Math::Formula" }, foreign), renderResult("<svg/>"));
     assert.deepEqual(await runtime(success({ kind: "capabilities" })).negotiate(), { kind: "capabilities" });
   });
   it("renderMathml parses the source and renders under the parsed contract", async () => {
@@ -87,10 +99,10 @@ describe("response handling", () => {
       sent.push(request);
       return encode(request.op === "parse"
         ? success({ model: { class: "Math::Formula" }, formula_contract: foreign })
-        : success({ svg: "<svg/>" }));
+        : success(renderResult("<svg/>")));
     }, max_request_bytes: () => 262144 });
     assert.deepEqual(await instance.renderMathml("<math><mi>x</mi></math>", { color: "#123456" }),
-      { svg: "<svg/>" });
+      renderResult("<svg/>"));
     assert.deepEqual(sent.map(request => request.op), ["parse", "render"]);
     assert.deepEqual(sent[1].formula, { class: "Math::Formula" });
     assert.deepEqual(sent[1].formula_contract, foreign);
@@ -120,13 +132,13 @@ describe("latex notation, batch and renderMany", () => {
       sent.push(request);
       return encode(request.op === "parse"
         ? success({ model: { class: "Math::Formula" }, formula_contract: foreign })
-        : success({ svg: "<svg/>" }));
+        : success(renderResult("<svg/>")));
     }, max_request_bytes: () => 262144 });
     assert.deepEqual(await instance.parseLatex("x + 1"),
       { model: { class: "Math::Formula" }, formula_contract: foreign });
     assert.equal(sent[0].format, "latex");
     assert.equal(sent[0].source, "x + 1");
-    assert.deepEqual(await instance.renderLatex("x + 1", { color: "#123456" }), { svg: "<svg/>" });
+    assert.deepEqual(await instance.renderLatex("x + 1", { color: "#123456" }), renderResult("<svg/>"));
     assert.deepEqual(sent.map(request => request.op), ["parse", "parse", "render"]);
     assert.equal(sent[1].format, "latex");
     // The parse half carries limits only: fonts and render options stay with render.
@@ -155,13 +167,28 @@ describe("latex notation, batch and renderMany", () => {
     ]);
     assert.deepEqual(sent?.options, { limits: { batch_items: 4 } });
   });
+  it("requires the render receipt on a render result", async () => {
+    // A document without its receipt, and a receipt with a missing or mistyped field.
+    for (const bad of [{ svg: "<svg/>" },
+                       { svg: "<svg/>", receipt: { svg_sha256: "0".repeat(64) } },
+                       { svg: "<svg/>", receipt: { ...renderResult("<svg/>").receipt, fonts: [{ id: "stix" }] } },
+                       { svg: "<svg/>", receipt: { ...renderResult("<svg/>").receipt, engine_version: 1 } }]) {
+      await assert.rejects(runtime(success(bad)).render({}, foreign), invalid);
+    }
+  });
+  it("keeps the render receipt on the result", async () => {
+    const result = await runtime(success(renderResult("<svg/>"))).render({}, foreign);
+    assert.equal(result.receipt.svg_sha256, createHash("sha256").update("<svg/>", "utf8").digest("hex"));
+    assert.deepEqual(result.receipt.fonts, [{ id: "stix", sha256: "ab".repeat(32), face_index: 0 }]);
+    assert.deepEqual(result.receipt.formula_contract, foreign);
+  });
   it("rejects malformed batch results", async () => {
     for (const result of [
       {},
       { items: [{ ok: true }] },
       { items: [{ ok: false, error: { code: "INVENTED", message: "x", path: "", stage: "contract" } }] },
       { items: [{ ok: false, error: { code: "INVALID_REQUEST", message: "", path: "", stage: "contract" } }] },
-      { items: [{ ok: "yes", result: { svg: "<svg/>" } }] },
+      { items: [{ ok: "yes", result: renderResult("<svg/>") }] },
     ]) {
       await assert.rejects(
         runtime(success(result)).batch([{ op: "parse", format: "mathml", source: "<math/>" }]), invalid);
@@ -180,7 +207,7 @@ describe("latex notation, batch and renderMany", () => {
         return encode(success({ items: parsedItems }));
       }
       const renderedItems = (items as Array<{ formula: { index: number } }>)
-        .map(item => ({ ok: true, result: { svg: `<svg data-i="${item.formula.index}"/>` } }));
+        .map(item => ({ ok: true, result: renderResult(`<svg data-i="${item.formula.index}"/>`) }));
       return encode(success({ items: renderedItems }));
     }, max_request_bytes: () => 262144 });
     const outcomes = await instance.renderMany(
@@ -191,8 +218,8 @@ describe("latex notation, batch and renderMany", () => {
     assert.equal(sent[0].options, undefined);
     assert.equal((sent[1].options as Record<string, unknown>).color, "#000000");
     assert.deepEqual(outcomes.map(outcome => outcome.ok), [true, false, true]);
-    assert.deepEqual(outcomes[0], { ok: true, result: { svg: '<svg data-i="0"/>' } });
-    assert.deepEqual(outcomes[2], { ok: true, result: { svg: '<svg data-i="2"/>' } });
+    assert.deepEqual(outcomes[0], { ok: true, result: renderResult('<svg data-i="0"/>') });
+    assert.deepEqual(outcomes[2], { ok: true, result: renderResult('<svg data-i="2"/>') });
   });
   it("renderMany falls back per source when a chunk refuses a resource limit", async () => {
     const instance = new Runtime({ request_json: bytes => {
@@ -207,7 +234,7 @@ describe("latex notation, batch and renderMany", () => {
           ? { ok: false, error: { code: "INVALID_SOURCE", message: "parse failed", path: "/source", stage: "contract" } }
           : { ok: true, result: { model: { class: "Math::Formula" }, formula_contract: foreign } }] }));
       }
-      return encode(success({ items: [{ ok: true, result: { svg: "<svg/>" } }] }));
+      return encode(success({ items: [{ ok: true, result: renderResult("<svg/>") }] }));
     }, max_request_bytes: () => 262144 });
     const outcomes = await instance.renderMany(["<math><mi>a</mi></math>", "<math>", "<math><mi>b</mi></math>"]);
     assert.deepEqual(outcomes.map(outcome => outcome.ok), [true, false, true]);

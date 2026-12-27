@@ -3,7 +3,7 @@ import { base64, decodeUtf8, sha256 } from "./integrity.js";
 import { errorCodes, errorStages } from "./types.js";
 import type {
   BatchItem, BatchItemResult, BatchResult, Capabilities, ContractIdentity, ErrorDetails,
-  Notation, Options, ParsedFormula, Request, Result, SvgResult,
+  Notation, Options, ParsedFormula, Receipt, ReceiptFont, Request, Result, SvgResult,
 } from "./types.js";
 
 export interface Transport {
@@ -19,8 +19,17 @@ const capabilities = (value: unknown): value is Capabilities =>
   object(value) && value.kind === "capabilities";
 const parsed = (value: unknown): value is ParsedFormula =>
   object(value) && object(value.model) && object(value.formula_contract);
+const contract = (value: unknown): value is ContractIdentity =>
+  object(value) && typeof value.origin === "string" && typeof value.revision === "string" &&
+  typeof value.schema_path === "string" && typeof value.sha256 === "string";
+const receiptFont = (value: unknown): value is ReceiptFont =>
+  object(value) && typeof value.id === "string" && typeof value.sha256 === "string" &&
+  typeof value.face_index === "number" && Number.isInteger(value.face_index);
+const receipt = (value: unknown): value is Receipt =>
+  object(value) && typeof value.svg_sha256 === "string" && typeof value.engine_version === "string" &&
+  Array.isArray(value.fonts) && value.fonts.every(receiptFont) && contract(value.formula_contract);
 const svg = (value: unknown): value is SvgResult =>
-  object(value) && typeof value.svg === "string";
+  object(value) && typeof value.svg === "string" && receipt(value.receipt);
 const details = (value: unknown): value is ErrorDetails =>
   object(value) &&
   errorCodes.includes(value.code as ErrorDetails["code"]) &&

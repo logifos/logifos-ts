@@ -36,7 +36,14 @@ const rendered = await runtime.render(model, formula_contract, {
   fonts: [{ id: "Grading", bytes: fontBytes }], fallback_order: ["Grading"],
 });
 console.log(rendered.svg.startsWith("<svg")); // true
+console.log(rendered.receipt.svg_sha256, rendered.receipt.engine_version, rendered.receipt.fonts);
 ```
+
+Every render result carries `receipt` (rs#267): `svg_sha256` of the document's
+UTF-8 bytes, the `engine_version` that produced it, the `fonts` the layout
+drew on in `fallback_order` (`{ id, sha256, face_index }`), and the
+`formula_contract` identity. Batch outcomes and `renderMany` carry the same
+receipt on each rendered item.
 
 `runtime.renderMathml(source, options)` parses a MathML document and renders it
 under the contract the parse returned — the same pair in one call:
@@ -203,6 +210,7 @@ const options = resolveConfig(undefined, {
   },
   canvas: { padding_px: 4, background: "#ffffff" },
   alt_text: "mathml",             // the SVG <desc> carries the MathML spelling
+  explorer: true,                 // groups glyphs per Formula node (data-logifos-node)
 });
 const { svg } = await runtime.render(model, formulaContract, options);
 ```
@@ -222,7 +230,12 @@ A field the configuration does not name keeps the font's own value, so an empty
 document changes nothing. `ConfigError` names an unknown top-level field or an
 unsupported version; the closed set is every family of the design surface
 (`version`, `math_constants`, `typography`, `script_scale_percent`,
-`script_script_scale_percent`, `spacing`, `structures`, `canvas`, `alt_text`).
+`script_script_scale_percent`, `spacing`, `structures`, `canvas`, `alt_text`,
+`explorer`). `alt_text` accepts `speech` (a narration of the typed model) and
+`speech-ssml` (the narration with a `<mark>` per node path); `explorer: true`
+nests the glyph layer in `<g data-logifos-node="n/0/…">` groups after the
+Formula tree, so a keyboard explorer can address and highlight a subtree — the
+emission without it is unchanged.
 The engine validates every constant and value inside and
 refuses typed with the field's path (`INVALID_REQUEST` at
 `/options/design/math_constants/<name>`). Pass a config or an authored
