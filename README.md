@@ -141,6 +141,50 @@ them (`"logifos": ".../dist/browser.js"`, `"logifos/auto": ".../dist/auto.js"`).
 The verified WASM artifact rides the npm package at `vendor/logifos-wasm/`
 (`receipt.json`, `nodejs/`, `web/`), served with CORS where needed.
 
+## The explorer and receipt verification
+
+`logifos/explorer` walks a rendered formula by its node groups (logifos-rs#266):
+render with `design.explorer: true` and `design.alt_text: "speech-ssml"` — the
+glyph layer nests one `<g data-logifos-node="n/…">` group per Formula node
+and the `<desc>` carries a `<mark>` per node path — then mount the explorer on
+the SVG:
+
+```ts
+import { mountExplorer } from "logifos/explorer";
+
+const { svg } = await runtime.renderMathml("<math><mi>x</mi><mo>+</mo><mn>1</mn></math>", {
+  fonts: [{ id: "stix", bytes: font }],
+  design: { version: 1, explorer: true, alt_text: "speech-ssml" },
+});
+const host = document.createElement("div");
+host.innerHTML = svg;
+document.body.append(host);
+const explorer = mountExplorer(host.querySelector("svg")!);
+// ←/→ move between siblings, ↑ to the parent, ↓ to the first child,
+// Home to the root, Space/Enter speak the subtree, Esc leaves the formula.
+explorer.move("ArrowDown");        // the first child
+explorer.reading();                // its words, read from the SSML marks
+explorer.destroy();
+```
+
+The current subtree keeps its ink in the highlight colour while the rest of
+the glyphs dim (`--logifos-explorer-highlight` and `--logifos-explorer-dim`
+override the colours); each move announces `Node <path>: <words>` in a
+`role="status"` live region (pass `liveRegion`, or the module creates one
+beside the SVG) and through `speechSynthesis` on Space where the browser has a
+voice. `speechSegments(descText)`, `subtreeSpeech(segments, path)` and
+`nodeTree(svg)` are exported for custom interfaces.
+
+`verifyReceipt(result)` (exported from the package root) checks a render
+result's provenance — the SHA-256 of the SVG's UTF-8 bytes through WebCrypto
+against `receipt.svg_sha256` — in the browser or in Node; `svgSha256(svg)`
+returns the digest itself. A document changed by one byte fails:
+
+```ts
+import { verifyReceipt } from "logifos";
+if (!(await verifyReceipt(result))) throw new Error("the document is not the one the receipt names");
+```
+
 ## Requests and refusals
 
 `runtime.request(request)` returns a promise for the core result. The wrapper

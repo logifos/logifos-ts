@@ -20,7 +20,7 @@ const npm = (args, cwd) => execFileSync(npmCommand, [...npmPrefix, ...args], {
   cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"],
 });
 const [pack] = JSON.parse(npm(["pack", "--json", "--pack-destination", scratch], repo));
-const modules = ["auto", "browser", "config", "errors", "index", "integrity", "node", "pin", "public", "runtime", "types"];
+const modules = ["auto", "browser", "config", "errors", "explorer", "index", "integrity", "node", "pin", "public", "runtime", "types", "verify"];
 const artifactTargets = ["nodejs", "web"];
 const artifactFiles = ["LICENSE.txt", "THIRD-PARTY-LICENSES.txt", "index.d.ts", "index.js",
   "logifos.d.ts", "logifos.js", "logifos_bg.wasm", "logifos_bg.wasm.d.ts", "package.json"];
@@ -46,9 +46,10 @@ await runtimeCases(api, browserApi, ${JSON.stringify(installedArtifact)}, ${JSON
 execFileSync(process.execPath, ["--test", join(consumer, "check.mjs")], { cwd: consumer, env, stdio: "inherit" });
 
 writeFileSync(join(consumer, "check.mts"), `
-import { initialize, LogifosError, type Capabilities, type ParsedFormula, type SvgResult, type ContractIdentity } from "logifos";
+import { initialize, LogifosError, svgSha256, verifyReceipt, type Capabilities, type ParsedFormula, type SvgResult, type ContractIdentity } from "logifos";
 import { initialize as browserInitialize } from "logifos/browser";
 import { typeset } from "logifos/auto";
+import { mountExplorer, nodeTree, speechSegments, subtreeSpeech, type ExplorerController, type ExplorerNode } from "logifos/explorer";
 const runtime = await initialize({ artifactDirectory: "./artifact" });
 const capabilities: Capabilities = await runtime.negotiate();
 const contract: ContractIdentity = { origin: "example", revision: "0".repeat(40), schema_path: "formula.json", sha256: "0".repeat(64) };
@@ -58,6 +59,19 @@ const fromSource: Promise<SvgResult> = runtime.renderMathml("<math><mi>x</mi></m
 const fromLatex: Promise<ParsedFormula> = runtime.parseLatex("x + 1");
 const renderedLatex: Promise<SvgResult> = runtime.renderLatex("x + 1");
 const outcomes = runtime.renderMany(["<math/>"], { fonts: [{ id: "Example", bytes: new Uint8Array([1]) }] });
+const svg = {} as SVGSVGElement;
+const explorer: ExplorerController = mountExplorer(svg, { speech: false, start: "n" });
+const tree: ExplorerNode | null = nodeTree(svg);
+const segments: Map<string, string> = speechSegments("<speak><mark name=\\"n\\"/>x</speak>");
+const words: string = subtreeSpeech(segments, "n");
+const moved: string = explorer.move("ArrowDown");
+const digest: Promise<string> = svgSha256("<svg/>");
+const verified: Promise<boolean> = rendered.then(verifyReceipt);
+// @ts-expect-error the explorer mounts on an SVG element
+mountExplorer({} as HTMLElement);
+// @ts-expect-error verifyReceipt takes a render result
+void verifyReceipt("<svg/>");
+void explorer; void tree; void words; void moved; void digest; void verified;
 void typeset({ runtime, font: { bytes: new Uint8Array([1]) } });
 void typeset({ artifactUrl: "https://example.invalid/wasm/", font: { url: "https://example.invalid/font.ttf" }, mode: "annotate" });
 // @ts-expect-error parseLatex takes the LaTeX source as a string
@@ -121,6 +135,7 @@ function inspectBrowser(name) {
 }
 inspectBrowser("browser.js");
 inspectBrowser("auto.js");
+inspectBrowser("explorer.js");
 inspectBrowser("logifos.js");
 assert.ok(visited.size >= 5);
 assert.ok(!readdirSync(dist).some(name => name.endsWith(".wasm")));
