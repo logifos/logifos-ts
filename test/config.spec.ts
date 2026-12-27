@@ -93,4 +93,10 @@ describe("the full design surface", () => {
     assert.equal(merged.design.structures?.bracket?.extent, "symmetric");
     assert.equal(merged.design.alt_text, "latex");
   });
+
+  it("types the explorer groups and the SSML speech", () => {
+    const merged = resolveConfig(undefined, { explorer: true, alt_text: "speech-ssml" }) as Options & { design: Design };
+    assert.equal(merged.design.explorer, true);
+    assert.equal(merged.design.alt_text, "speech-ssml");
+  });
 });

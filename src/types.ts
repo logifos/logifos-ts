@@ -77,8 +77,13 @@ export interface Design {
   spacing?: { profile?: "iso-80000"; scale?: number; thin_mu?: number; medium_mu?: number; thick_mu?: number };
   structures?: DesignStructures;
   canvas?: { padding_px?: number; background?: string | null };
-  /** `speech` narrates the formula from the typed model (rs#236). */
-  alt_text?: "none" | "mathml" | "latex" | "speech";
+  /** `speech` narrates the formula from the typed model (rs#236); `speech-ssml`
+   * marks each node's reading for a speech engine (rs#265). */
+  alt_text?: "none" | "mathml" | "latex" | "speech" | "speech-ssml";
+  /** `explorer: true` groups the glyphs per Formula node under
+   * `data-logifos-node` for a keyboard explorer (rs#266); the default emission
+   * is unchanged. */
+  explorer?: boolean;
 }
 
 export interface Options {
@@ -132,9 +137,29 @@ export interface ParsedFormula {
   formula_contract: ContractIdentity;
 }
 
-/** What `render` returns. The core reports no metrics. */
+/** One face a render drew on, as the receipt names it (rs#267). */
+export interface ReceiptFont {
+  id: string;
+  sha256: string;
+  face_index: number;
+}
+
+/** The render receipt: what produced a document (rs#267). */
+export interface Receipt {
+  /** SHA-256 of the SVG document's UTF-8 bytes. */
+  svg_sha256: string;
+  /** The engine version (`logifos::ENGINE_VERSION`). */
+  engine_version: string;
+  /** The faces the layout drew on, in fallback order. */
+  fonts: ReceiptFont[];
+  /** The Formula contract the rendered model was encoded against. */
+  formula_contract: ContractIdentity;
+}
+
+/** What `render` returns: the document and its receipt. The core reports no metrics. */
 export interface SvgResult {
   svg: string;
+  receipt: Receipt;
 }
 
 /** One batch item's outcome: the op's result, or its typed refusal. */

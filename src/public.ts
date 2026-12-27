@@ -5,6 +5,7 @@ export { ConfigError, parseConfig, resolveConfig, validateConfig } from "./confi
 export type { Config } from "./config.js";
 export type {
   Capabilities, ContractIdentity, Design, DesignConstant, ErrorCode, ErrorDetails,
-  FontResource, LimitName, Operation, Options, ParsedFormula, Request, Result, SvgResult,
+  FontResource, LimitName, Operation, Options, ParsedFormula, Receipt, ReceiptFont, Request,
+  Result, SvgResult,
 } from "./types.js";
 export { receiptSha256 } from "./pin.js";
