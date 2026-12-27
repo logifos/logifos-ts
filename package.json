@@ -1,6 +1,6 @@
 {
   "name": "logifos",
-  "version": "0.1.36",
+  "version": "0.1.37",
   "description": "TypeScript/WASM runtime for the logifos math formula renderer",
   "license": "MIT",
   "type": "module",
@@ -47,6 +47,11 @@
       "types": "./dist/auto.d.ts",
       "import": "./dist/auto.js",
       "default": "./dist/auto.js"
+    },
+    "./explorer": {
+      "types": "./dist/explorer.d.ts",
+      "import": "./dist/explorer.js",
+      "default": "./dist/explorer.js"
     }
   },
   "files": [

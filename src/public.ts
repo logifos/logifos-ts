@@ -9,3 +9,4 @@ export type {
   Result, SvgResult,
 } from "./types.js";
 export { receiptSha256 } from "./pin.js";
+export { svgSha256, verifyReceipt } from "./verify.js";

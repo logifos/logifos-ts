@@ -14,7 +14,7 @@ export async function checkBrowser(consumer, scratch, artifactDirectory, { font,
   const page = `<!doctype html><body><script type="module">
 const report = {};
 try {
-  const { initialize, LogifosError } = await import("/dist/browser.js");
+  const { initialize, LogifosError, verifyReceipt } = await import("/dist/browser.js");
   const { corpus, replay } = await import("/corpus.mjs");
   const pending = initialize({ artifactUrl: new URL("/artifact/", location.href) });
   if (!(pending instanceof Promise)) throw Error("Initialization must be asynchronous");
@@ -52,6 +52,30 @@ try {
     standalone.innerHTML = '<math><mi>z</mi><mo>=</mo><mn>3</mn></math>';
     const standaloneReport = await single.typeset({ artifactUrl: new URL("/artifact/", location.href), font: { bytes: font }, root: standalone });
     if (standaloneReport.rendered !== 1) throw Error("The standalone build did not typeset: " + JSON.stringify(standaloneReport.refused));
+    const explored = await runtime.renderMathml('<math><mi>x</mi><mo>+</mo><mn>1</mn></math>', {
+      fonts: [{ id: "Browser", bytes: font }], fallback_order: ["Browser"],
+      design: { version: 1, explorer: true, alt_text: "speech-ssml" } });
+    if (!(await verifyReceipt(explored))) throw Error("The browser could not verify the render receipt");
+    if (await verifyReceipt({ svg: explored.svg.replace("</svg>", " </svg>"), receipt: explored.receipt })) throw Error("A changed document verified against its receipt");
+    const host = document.createElement("div");
+    host.innerHTML = explored.svg;
+    document.body.append(host);
+    const exploredSvg = host.querySelector("svg");
+    if (!exploredSvg || exploredSvg.querySelectorAll("[data-logifos-node]").length < 3) throw Error("The explorer render has no node groups");
+    const { mountExplorer } = await import("/dist/explorer.js");
+    const explorer = mountExplorer(exploredSvg);
+    if (explorer.current !== "n" || explorer.paths.join() !== "n,n/0,n/1,n/2") throw Error("The explorer did not start at the root over the node groups: " + explorer.paths.join());
+    const status = host.querySelector("[data-logifos-explorer-status]");
+    if (!status || status.textContent !== "Node n: x plus 1") throw Error("The explorer did not announce the root: " + status?.textContent);
+    exploredSvg.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    exploredSvg.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    if (explorer.current !== "n/1") throw Error("The keys did not walk to n/1: " + explorer.current);
+    const active = exploredSvg.querySelector("[data-logifos-active]");
+    if (!active || active.getAttribute("data-logifos-node") !== "n/1") throw Error("The highlight did not follow the cursor");
+    if (status.textContent !== "Node n/1: plus") throw Error("The live region did not announce n/1: " + status.textContent);
+    if (explorer.move("ArrowUp") !== "n" || explorer.move("Home") !== "n") throw Error("The parent and home moves differ");
+    explorer.destroy();
+    if (exploredSvg.classList.contains("logifos-explorer") || host.querySelector("[data-logifos-explorer-status]") || exploredSvg.querySelector("[data-logifos-active]")) throw Error("destroy left the explorer mounted");
   }
   report.results = await replay(runtime, { font, documents: corpus });
 } catch (error) { report.error = String(error?.stack ?? error); }
