@@ -4,6 +4,7 @@ import type { Design, Options } from "./types.js";
 const designFields = new Set([
   "version", "math_constants", "typography", "script_scale_percent",
   "script_script_scale_percent", "spacing", "canvas", "alt_text", "structures", "explorer",
+  "profile",
 ]);
 
 /** A configuration is not a valid design block: wrong shape, unknown field, or

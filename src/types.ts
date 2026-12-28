@@ -84,6 +84,9 @@ export interface Design {
    * `data-logifos-node` for a keyboard explorer (rs#266); the default emission
    * is unchanged. */
   explorer?: boolean;
+  /** `profile: "mathjax"` applies MathJax 4's TeX layout rules (logifos-rs#284)
+   * where the design names no value of its own. */
+  profile?: "mathjax";
 }
 
 export interface Options {

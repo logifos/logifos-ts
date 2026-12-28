@@ -275,7 +275,9 @@ document changes nothing. `ConfigError` names an unknown top-level field or an
 unsupported version; the closed set is every family of the design surface
 (`version`, `math_constants`, `typography`, `script_scale_percent`,
 `script_script_scale_percent`, `spacing`, `structures`, `canvas`, `alt_text`,
-`explorer`). `alt_text` accepts `speech` (a narration of the typed model) and
+`explorer`, `profile`). `profile: "mathjax"` applies MathJax 4's TeX layout
+rules (logifos-rs#284) where the design names no value of its own. `alt_text`
+accepts `speech` (a narration of the typed model) and
 `speech-ssml` (the narration with a `<mark>` per node path); `explorer: true`
 nests the glyph layer in `<g data-logifos-node="n/0/…">` groups after the
 Formula tree, so a keyboard explorer can address and highlight a subtree — the
