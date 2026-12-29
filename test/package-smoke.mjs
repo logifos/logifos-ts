@@ -20,7 +20,7 @@ const npm = (args, cwd) => execFileSync(npmCommand, [...npmPrefix, ...args], {
   cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"],
 });
 const [pack] = JSON.parse(npm(["pack", "--json", "--pack-destination", scratch], repo));
-const modules = ["auto", "browser", "config", "errors", "explorer", "index", "integrity", "node", "pin", "public", "runtime", "types", "verify"];
+const modules = ["auto", "browser", "config", "errors", "explorer", "index", "integrity", "node", "pin", "png", "public", "runtime", "types", "verify"];
 const artifactTargets = ["nodejs", "web"];
 const artifactFiles = ["LICENSE.txt", "THIRD-PARTY-LICENSES.txt", "index.d.ts", "index.js",
   "logifos.d.ts", "logifos.js", "logifos_bg.wasm", "logifos_bg.wasm.d.ts", "package.json"];

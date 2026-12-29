@@ -1,8 +1,8 @@
 {
   "format_version": 1,
-  "notes": "Ceilings, not targets: a budget moves only deliberately, in a pull request that says why. cold_start_ms is the median over 7 fresh Node processes (import, artifact verification, initialize, first render through the grading font); the size budgets are the packed tarball, each target's vendored logifos_bg.wasm and the dist/*.js entries. First recorded run (2026-12-26, darwin arm64, loaded host): cold start 249 ms, tarball 7,188,928 bytes, wasm 22,593,868 bytes, dist JS 46,061 bytes.",
+  "notes": "Ceilings, not targets: a budget moves only deliberately, in a pull request that says why. cold_start_ms is the median over 7 fresh Node processes (import, artifact verification, initialize, first render through the grading font); the size budgets are the packed tarball, each target's vendored logifos_bg.wasm and the dist/*.js entries. First recorded run (2026-12-26, darwin arm64, loaded host): cold start 249 ms, tarball 7,188,928 bytes, wasm 22,593,868 bytes, dist JS 46,061 bytes. The dist_js_bytes ceiling moved from 60,000 to 90,000 when the Node-only PNG conversion (dist/png.js, issue #68; 86,189 bytes measured 2026-12-30) landed.",
   "cold_start_ms": 2000,
   "tarball_bytes": 8000000,
   "wasm_bytes": 25000000,
-  "dist_js_bytes": 60000
+  "dist_js_bytes": 90000
 }

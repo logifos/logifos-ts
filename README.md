@@ -7,8 +7,9 @@ revision, with no layout engine, bundled fonts, or rendering fallback.
 `negotiate`, `parse`, `render` and `batch` are the implemented operations:
 `parse` accepts MathML or LaTeX and returns the Formula wire model, `render`
 returns an SVG document with a supplied math font, and `batch` runs many
-parse/render items in one request under one options block. The core's typed refusals are preserved; there are no metrics and no PNG
-output.
+parse/render items in one request under one options block. The core's typed refusals are preserved; there are no metrics, and the engine has no PNG
+output (Node converts an SVG through the optional svgpng renderer; see
+[PNG output](#png-output)).
 
 ## Installation
 
@@ -81,6 +82,54 @@ artifact instead (the receipt is checked either way). `logifos/node` explicitly
 selects the same Node loader. Initialization always returns a promise and
 creates a new instance. There is no directory search, download, or alternate
 engine.
+
+## PNG output
+
+The engine emits SVG; a PNG request is refused `UNSUPPORTED_OUTPUT` by the
+engine's contract. In Node, a rendered document converts to PNG through the
+claricle `svgpng` native renderer (github.com/claricle/svgpng), the
+explicit-input SVG-to-PNG renderer. The conversion is Node-only; the browser
+entry stays SVG-only.
+
+The conversion needs the optional `koffi` npm package (loaded lazily by a
+dynamic import only when a conversion runs) and the svgpng native library:
+
+```sh
+npm install koffi
+export LOGIFOS_SVGPNG_LIBRARY=/path/to/svgpng.dylib   # or pass { library }
+```
+
+```ts
+import { initialize, svgToPng, toPng } from "logifos";
+
+const runtime = await initialize();
+const result = await runtime.renderMathml(mathml, { fonts, fallback_order: ["Grading"] });
+const png = await toPng(result);         // { png: Uint8Array, width, height }
+console.log(png.width, png.height);      // the viewport in CSS pixels
+
+// any SVG document, with svgpng's profile
+const scaled = await svgToPng(result.svg, { profile: { scale: "2" } });
+```
+
+`svgToPng(svg, options?)` converts an SVG document (a string or UTF-8 bytes)
+and `toPng(result, options?)` converts a render `SvgResult`; both return a
+`PngResult` with `png` (the PNG bytes), `width` and `height`. Without `koffi`
+or the svgpng native library the call throws `MissingDependencyError`
+(`code: "MISSING_DEPENDENCY"`). Profile, input, limit and native failures
+throw `PngError` with a typed `code` (`PROFILE`, `INPUT`, `LIMIT`,
+`FORBIDDEN_REFERENCE`, `FONT`, `ENCODING`, `NATIVE`; `status` carries the
+svgpng status when a native call failed). `options.profile` is svgpng's
+profile: `width` and `height` in pixels (positive integers, each up to 32768;
+64,000,000 pixels in total), a decimal-string `scale` such as `"4"` (the layout
+is 18 px/em, so `"4"` renders at the 72 px/em the reference receipts rasterize
+at; `scale` cannot combine with `width` or `height`), or a `background` colour
+(`"transparent"`, `#RRGGBB` or `#RRGGBBAA`). The SVG's root dimensions and
+`viewBox` resolve the output viewport exactly as svgpng's `RenderProfile`
+does (CSS lengths and percentages, round-half-up dimensions). A logifos SVG
+carries glyph outlines as paths and no text, so no font input is passed; the
+caller's font bytes therefore do not travel to svgpng. The library path comes
+from `options.library` or the `LOGIFOS_SVGPNG_LIBRARY` environment variable; no
+subprocess or filesystem write is performed.
 
 ## Browser
 
@@ -327,7 +376,7 @@ transport checks:
 | `cold_start_ms` | 2,000 ms | 249 ms — median of 7 fresh Node processes: import, receipt verification, `initialize()`, first `renderMathml` through STIX Two Math (a second run on the same loaded host read 289 ms) |
 | `tarball_bytes` | 8,000,000 | 7,188,928 |
 | `wasm_bytes` | 25,000,000 | 22,593,868 — one `vendor/logifos-wasm/<target>/logifos_bg.wasm` per target |
-| `dist_js_bytes` | 60,000 | 46,061 — the `dist/*.js` entries |
+| `dist_js_bytes` | 90,000 | 46,061 — the `dist/*.js` entries; moved from 60,000 when the Node-only PNG conversion (`dist/png.js`) landed (86,189 bytes, 2026-12-30) |
 
 Cold start is measured inside each fresh Node process from its first import
 to the rendered SVG; Node's own start-up is reported beside it and not

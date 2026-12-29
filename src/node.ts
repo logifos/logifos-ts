@@ -9,6 +9,7 @@ import { Runtime } from "./runtime.js";
 import type { Transport } from "./runtime.js";
 import type { Design } from "./types.js";
 export * from "./public.js";
+export * from "./png.js";
 
 export interface InitializeOptions {
   /** Artifact root containing receipt.json, nodejs/ and web/. Defaults to the verified artifact bundled with this package. */
