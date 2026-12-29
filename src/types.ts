@@ -165,6 +165,34 @@ export interface SvgResult {
   receipt: Receipt;
 }
 
+/** The svgpng render profile: dimensions in CSS pixels, a decimal-string
+ * scale, or a background colour. */
+export interface PngProfile {
+  /** Output width in pixels (positive integer up to 32768). */
+  width?: number;
+  /** Output height in pixels (positive integer up to 32768). */
+  height?: number;
+  /** A positive base-10 decimal string such as "2"; cannot combine with width/height. */
+  scale?: string;
+  /** "transparent", "#RRGGBB", or "#RRGGBBAA". */
+  background?: string;
+}
+
+/** Options for the Node-only PNG conversion through the svgpng renderer. */
+export interface PngOptions {
+  /** svgpng's profile; the SVG's viewport is the default. */
+  profile?: PngProfile;
+  /** Path to the svgpng native library; defaults to LOGIFOS_SVGPNG_LIBRARY. */
+  library?: string | URL;
+}
+
+/** What the PNG conversion returns: the PNG document and its raster dimensions. */
+export interface PngResult {
+  png: Uint8Array;
+  width: number;
+  height: number;
+}
+
 /** One batch item's outcome: the op's result, or its typed refusal. */
 export interface BatchItemSuccess {
   ok: true;
