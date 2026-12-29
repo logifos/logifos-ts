@@ -108,6 +108,20 @@ describe("response handling", () => {
     assert.deepEqual(sent[1].formula_contract, foreign);
     assert.deepEqual(sent[1].options, { color: "#123456" });
   });
+  it("renderMathml passes the design block (the mathjax profile) to the parse", async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const instance = new Runtime({ request_json: bytes => {
+      const request = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+      sent.push(request);
+      return encode(request.op === "parse"
+        ? success({ model: { class: "Math::Formula" }, formula_contract: foreign })
+        : success(renderResult("<svg/>")));
+    }, max_request_bytes: () => 262144 });
+    const design = { version: 1 as const, profile: "mathjax" as const };
+    await instance.renderMathml("<math><msup><mi>x</mi><mn>2</mn></msup></math>", { design, color: "#123456" });
+    assert.deepEqual(sent[0].options, { design });
+    assert.deepEqual(sent[1].options, { design, color: "#123456" });
+  });
   it("snapshots font subarrays, formulas and options before hashing", async () => {
     let actual: unknown;
     const instance = new Runtime({ request_json: bytes => {
@@ -220,6 +234,21 @@ describe("latex notation, batch and renderMany", () => {
     assert.deepEqual(outcomes.map(outcome => outcome.ok), [true, false, true]);
     assert.deepEqual(outcomes[0], { ok: true, result: renderResult('<svg data-i="0"/>') });
     assert.deepEqual(outcomes[2], { ok: true, result: renderResult('<svg data-i="2"/>') });
+  });
+  it("renderMany passes the design block (the mathjax profile) to the parse half", async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const instance = new Runtime({ request_json: bytes => {
+      const request = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+      sent.push(request);
+      const items = request.items as Array<Record<string, unknown>>;
+      return encode(request.op === "batch" && items[0].op === "parse"
+        ? success({ items: [{ ok: true, result: { model: { class: "Math::Formula" }, formula_contract: foreign } }] })
+        : success({ items: [{ ok: true, result: renderResult("<svg/>") }] }));
+    }, max_request_bytes: () => 262144 });
+    const design = { version: 1 as const, profile: "mathjax" as const };
+    await instance.renderMany(["<math><mi>x</mi></math>"], { design, limits: { batch_items: 4 } });
+    assert.deepEqual(sent[0].options, { limits: { batch_items: 4 }, design });
+    assert.deepEqual(sent[1].options, { design, limits: { batch_items: 4 } });
   });
   it("renderMany falls back per source when a chunk refuses a resource limit", async () => {
     const instance = new Runtime({ request_json: bytes => {

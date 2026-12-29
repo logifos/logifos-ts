@@ -45,11 +45,15 @@ const batchResult = (value: unknown): value is BatchResult =>
 const result = (value: unknown): value is Result =>
   capabilities(value) || parsed(value) || svg(value) || batchResult(value);
 
-/** A composite call's parse half reads only the limits: fonts, design and
- * the scalar render options have no effect on parse and would pay their
- * validation on both halves. */
-const parseOptions = (options?: Options): Options | undefined =>
-  options?.limits ? { limits: options.limits } : undefined;
+/** A composite call's parse half reads the limits and the design block —
+ * the mathjax profile reads the source in MathJax's display convention
+ * (rs#304); fonts and the scalar render options stay on the render half. */
+const parseOptions = (options?: Options): Options | undefined => {
+  const subset: Options = {};
+  if (options?.limits) subset.limits = options.limits;
+  if (options?.design) subset.design = options.design;
+  return subset.limits || subset.design ? subset : undefined;
+};
 
 const detailsOf = (error: LogifosError): ErrorDetails =>
   ({ code: error.code, message: error.message, path: error.path, stage: error.stage });
