@@ -32,12 +32,17 @@ try {
     const auto = await import("/dist/auto.js");
     const section = document.createElement("section");
     section.innerHTML = '<p><math><mi>x</mi><mo>+</mo><mn>1</mn></math></p><p><math><mi>y</mi><mo>−</mo><mn>2</mn></math></p>';
+    // A formula whose serialized source exceeds the 65,536-byte source limit
+    // refuses with RESOURCE_LIMIT and stays in place (an unknown element
+    // parses as absent since plurimath 0.1.9).
     const bad = document.createElementNS(mathNs, "math");
-    bad.append(document.createElementNS(mathNs, "munknown"));
+    const huge = document.createElementNS(mathNs, "mtext");
+    huge.textContent = "a".repeat(70000);
+    bad.append(huge);
     section.append(bad);
     document.body.append(section);
     const first = await auto.typeset({ runtime, font: { bytes: font }, root: section });
-    if (first.rendered !== 2 || first.refused.length !== 1 || first.refused[0].code !== "INVALID_SOURCE") throw Error("Unexpected auto-typeset report: " + JSON.stringify({ rendered: first.rendered, refused: first.refused.map(r => r.code) }));
+    if (first.rendered !== 2 || first.refused.length !== 1 || first.refused[0].code !== "RESOURCE_LIMIT") throw Error("Unexpected auto-typeset report: " + JSON.stringify({ rendered: first.rendered, refused: first.refused.map(r => r.code) }));
     if (section.querySelectorAll("svg[data-logifos]").length !== 2) throw Error("Auto-typeset did not insert the SVGs");
     if (section.querySelectorAll("math").length !== 1) throw Error("Auto-typeset did not leave the refused formula in place");
     const annotated = document.createElement("div");

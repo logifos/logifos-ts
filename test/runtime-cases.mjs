@@ -69,8 +69,9 @@ export async function runtimeCases(api, browserApi, artifactDirectory, scratch) 
     assert.deepEqual((await instance.negotiate()).formula_contract, pinned);
   });
   await test("parse refusals preserve the core envelope", async () => {
-    for (const [text, code] of [["<math>", "INVALID_SOURCE"], ["x", "INVALID_SOURCE"],
-      ["<math><nope/></math>", "INVALID_SOURCE"]]) {
+    // An unknown MathML element is read as absent since plurimath 0.1.9: the
+    // document parses, it does not refuse.
+    for (const [text, code] of [["<math>", "INVALID_SOURCE"], ["x", "INVALID_SOURCE"]]) {
       await compareRefusal(instance.parse(text), { op: "parse", format: "mathml", source: text }, code);
     }
     await assert.rejects(instance.parse("<math>"),
