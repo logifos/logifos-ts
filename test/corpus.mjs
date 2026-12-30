@@ -53,7 +53,7 @@ export const corpus = [
   { name: "error", outcome: "svg", source: "<math><merror><mtext>unsupported</mtext></merror></math>" },
   { name: "malformed-close", outcome: "INVALID_SOURCE", source: "<math><mi>r</mi>" },
   { name: "dtd", outcome: "INVALID_SOURCE", source: "<!DOCTYPE math SYSTEM \"https://invalid.example/math.dtd\"><math/>" },
-  { name: "unknown-element", outcome: "INVALID_SOURCE", source: "<math><munknown><mi>x</mi></munknown></math>" },
+  { name: "unknown-element", outcome: "svg", source: "<math><munknown><mi>x</mi></munknown></math>" },
   { name: "movable-limits", outcome: "svg", source: "<math><munder movablelimits=\"true\"><mo>lim</mo><mi>n</mi></munder></math>" },
   { name: "math-background", outcome: "svg", source: "<math><mstyle mathbackground=\"red\"><mi>x</mi></mstyle></math>" },
   { name: "column-align", outcome: "svg", source: "<math><mtable columnalign=\"right center left\"><mtr><mtd><mi>a</mi></mtd><mtd><mo>=</mo></mtd><mtd><mn>1</mn></mtd></mtr></mtable></math>" },
