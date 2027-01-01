@@ -374,7 +374,7 @@ transport checks:
 | Budget | Ceiling | First run (2026-12-26) |
 | --- | ---: | ---: |
 | `cold_start_ms` | 2,000 ms | 249 ms — median of 7 fresh Node processes: import, receipt verification, `initialize()`, first `renderMathml` through STIX Two Math (a second run on the same loaded host read 289 ms) |
-| `tarball_bytes` | 8,500,000 | 7,188,928 — moved from 8,000,000 when engine 0.1.20 grew the vendored WASM (8,053,399 bytes measured 2027-01-01) |
+| `tarball_bytes` | 9,000,000 | 7,188,928 — moved from 8,000,000 when engine 0.1.20 grew the vendored WASM (8,053,399 bytes measured 2027-01-01), and from 8,500,000 when engine 0.1.26 grew it again (24,502,718 bytes WASM; 8,518,563 bytes tarball measured 2027-01-01) |
 | `wasm_bytes` | 25,000,000 | 22,593,868 — one `vendor/logifos-wasm/<target>/logifos_bg.wasm` per target |
 | `dist_js_bytes` | 90,000 | 46,061 — the `dist/*.js` entries; moved from 60,000 when the Node-only PNG conversion (`dist/png.js`) landed (86,189 bytes, 2026-12-30) |
 
